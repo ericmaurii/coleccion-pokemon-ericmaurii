@@ -73,6 +73,7 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 ## Mercado
 
 - **Cajas:** productos cerrados con el precio en euros de los ficheros que Cardmarket publica para descargar, renovados cada día. Compara hasta cuatro, por precio por sobre o frente a la tendencia.
+- **Raw:** cualquier carta sin gradear, con tendencia, precio desde y media de 30 días por versión.
 - **Gradeadas:** anota empresa, nota, certificado y precios. Con una clave gratuita de PokemonPriceTracker (uso personal) se consultan ventas PSA de cartas en inglés, en dólares.
 
 ## Escanear una carta

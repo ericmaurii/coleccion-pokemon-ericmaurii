@@ -25,9 +25,9 @@ export function leerVentas(json) {
   return filas.sort((a, b) => a.empresa.localeCompare(b.empresa) || b.nota - a.nota);
 }
 
-export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo }) {
+export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas }) {
   const pestanas = (activa) => h('div', { class: 'botones pestanas' },
-    [['cajas', 'Cajas'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
+    [['cajas', 'Cajas'], ['raw', 'Raw'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
       h('a', { class: `boton${activa === id ? ' principal' : ''}`, href: `#/mercado/${id}` }, nombre)));
   const enlace = (href, texto) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texto);
 
@@ -247,5 +247,51 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
         h('p', { class: 'suave' }, 'El plan gratis da 100 consultas al día, solo ventas de cartas en inglés. Sirve para uso personal.'))];
   }
 
-  return (apartado) => (apartado === 'gradeadas' ? verGradeadas() : verCajas());
+  // ---------- Raw (sin gradear) ----------
+  function verRaw() {
+    const idioma = h('select', { 'aria-label': 'Idioma' }, Object.entries(idiomas()).filter(([c]) => c !== 'ja').map(([c, n]) => h('option', { value: c }, n)));
+    idioma.value = 'es';
+    const detalle = h('div', {});
+    const resultados = h('div', { class: 'rejilla' });
+    let espera;
+    let turno = 0;
+
+    async function abrir(carta) {
+      resultados.replaceChildren();
+      detalle.replaceChildren(h('p', {}, 'Consultando…'));
+      const datos = await api(`/api/cartas/${carta.idioma || idioma.value}/${encodeURIComponent(carta.id)}`);
+      const filas = datos.versiones.conocidas;
+      const fecha = filas.find((v) => v.precio?.dia)?.precio.dia;
+      const producto = filas.find((v) => v.cardmarketId)?.cardmarketId;
+      const imagen = datos.imagen || carta.imagen;
+      detalle.replaceChildren(h('div', { class: 'producto' },
+        imagenDeCarta(imagen && `${imagen}/high.webp`, datos.nombre, 'grande'),
+        h('h2', {}, datos.nombre),
+        h('span', { class: 'suave' }, `${datos.coleccion} · ${datos.numero}${datos.rareza ? ` · ${datos.rareza}` : ''}`),
+        h('table', {},
+          h('tr', {}, ['Versión', 'Tendencia', 'Desde', 'Media 30 días'].map((t) => h('td', { class: 'suave' }, t))),
+          filas.map((v) => h('tr', {}, h('td', {}, v.etiqueta), h('td', {}, h('b', {}, euros(v.precio?.trend))),
+            h('td', {}, euros(v.precio?.low)), h('td', {}, euros(v.precio?.avg30))))),
+        h('p', { class: 'suave' }, `Carta sin gradear. Precios de Cardmarket${fecha ? ` del ${fechaCorta(fecha)}` : ''}: orientativos, no distinguen el idioma ni el estado.`),
+        producto && h('div', {}, enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${producto}`, 'Ver ofertas'))));
+    }
+
+    const buscar = h('input', { type: 'search', placeholder: 'Nombre o número de la carta', 'aria-label': 'Buscar carta sin gradear', oninput: () => {
+      clearTimeout(espera);
+      espera = setTimeout(intentar(async () => {
+        const mio = ++turno;
+        detalle.replaceChildren();
+        if (!buscar.value.trim()) return resultados.replaceChildren();
+        const { cartas } = await api(`/api/buscar?${new URLSearchParams({ idioma: idioma.value, texto: buscar.value })}`);
+        if (mio !== turno) return;
+        if (!cartas.length) return resultados.replaceChildren(h('p', { class: 'suave' }, 'No hay ninguna carta así.'));
+        resultados.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: intentar(() => abrir(c)) },
+          imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre), h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
+      }), 400);
+    } });
+    idioma.addEventListener('change', () => buscar.dispatchEvent(new Event('input')));
+    return [h('h1', {}, 'Mercado'), pestanas('raw'), h('h2', {}, 'Cartas sin gradear'), buscar, h('div', { class: 'campos' }, idioma), resultados, detalle];
+  }
+
+  return (apartado) => ({ gradeadas: verGradeadas, raw: verRaw }[apartado] || verCajas)();
 }

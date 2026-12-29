@@ -749,7 +749,7 @@ async function mostrar() {
   if (mia === visita) vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
 }
 
-const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo });
+const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas: () => opciones.idiomas });
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
 alArrancar();
