@@ -203,10 +203,8 @@ async function elegir(carta, escaneo) {
     lengua.disabled = guardar.disabled = true; // que no se guarde a medio cambiar
     avisar(`Cargando en ${opciones.idiomas[nueva].toLowerCase()}…`);
     try {
-      if (nueva === 'ja') {
-        if (!await elegirJaponesa(carta, escaneo)) lengua.value = ficha.idioma;
-      }
-      else await elegir({ ...carta, idioma: nueva }, escaneo);
+      if (nueva === 'ja' && !carta.original) await elegirJaponesa(carta, escaneo);
+      else await elegir({ ...(carta.original || carta), idioma: nueva }, escaneo);
     } catch (error) {
       lengua.value = ficha.idioma;
       throw error;
@@ -214,8 +212,6 @@ async function elegir(carta, escaneo) {
       lengua.disabled = guardar.disabled = false;
     }
   }) });
-  // Una ficha japonesa tiene otro identificador: desde ella no se puede saltar a otro idioma.
-  lengua.disabled = ficha.idioma === 'ja';
 
   dialogo.replaceChildren(h('form', { onsubmit: intentar(async (ev) => {
     ev.preventDefault();
@@ -235,7 +231,9 @@ async function elegir(carta, escaneo) {
     ficha.nombreEs && h('p', { class: 'suave' }, ficha.nombre),
     h('p', { class: 'cifra' }, h('span', { id: 'precio-elegido' })),
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
-    ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
+    ficha.prestada
+      ? h('p', { class: 'suave' }, `TCGdex no tiene esta carta en ${opciones.idiomas[ficha.idioma].toLowerCase()}: se guarda en ese idioma con los datos en español o inglés.`)
+      : ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
     h('div', { class: 'campos' },
       h('label', { class: 'ancho' }, 'Idioma de tu carta', lengua),
       h('label', { class: 'ancho' }, 'Variante', version),
@@ -258,15 +256,13 @@ async function elegir(carta, escaneo) {
 async function elegirJaponesa(carta, escaneo) {
   avisar('Buscando las versiones japonesas… (la primera vez tarda)');
   const { cartas } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
-  if (!cartas.length) {
-    avisar('No está en japonés: se pone en español.');
-    return false;
-  }
+  const conDatosEnEspanol = () => elegir({ ...carta, idioma: 'ja' }, escaneo);
+  if (!cartas.length) return conDatosEnEspanol();
   const rejilla = h('div', { class: 'rejilla' });
   const pintar = (numero = '') => {
     const limpio = (t) => String(t).replace(/^0+/, '').toLowerCase();
     const visibles = cartas.filter((c) => !numero.trim() || limpio(c.numero) === limpio(numero.split('/')[0].trim()));
-    rejilla.replaceChildren(...visibles.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir({ ...c, nombreEs: carta.nombre }, escaneo)) },
+    rejilla.replaceChildren(...visibles.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir({ ...c, nombreEs: carta.nombre, original: carta }, escaneo)) },
       imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
       h('strong', {}, `${c.numero}/${c.totalColeccion ?? '?'}`),
       h('span', { class: 'suave' }, c.coleccion))));
@@ -279,11 +275,10 @@ async function elegirJaponesa(carta, escaneo) {
     h('input', { inputmode: 'numeric', placeholder: 'Número, por ejemplo 006', 'aria-label': 'Número de tu carta', oninput: (ev) => pintar(ev.target.value) }),
     rejilla,
     h('div', { class: 'botones' },
-      h('button', { type: 'button', class: 'principal', onclick: intentar(() => elegir(carta, escaneo)) }, 'No está: ponerla en español'),
+      h('button', { type: 'button', class: 'principal', onclick: intentar(conDatosEnEspanol) }, 'No sale: japonesa con datos en español'),
       h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar')));
   if (!dialogo.open) dialogo.showModal();
   dialogo.scrollTop = 0;
-  return true;
 }
 
 async function verAnadir() {
@@ -360,7 +355,12 @@ async function verAnadir() {
       hayCamara()
         ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => escanearEnVivo({
           h, api, avisar, euros, imagenDeCarta, idioma: busqueda.idioma, idiomas: opciones.idiomas, estados: opciones.estados,
-          aMano: (escaneo) => { escaneoPendiente = escaneo; }
+          aMano: (escaneo) => { escaneoPendiente = escaneo; },
+          // Abre la lista de japonesas encima de la cámara y espera a que se cierre.
+          japonesa: async (carta, escaneo) => {
+            await elegirJaponesa(carta, escaneo);
+            await new Promise((ok) => dialogo.addEventListener('close', ok, { once: true }));
+          }
         })) }, '📷 Escanear')
         : boton('📷 Hacer foto', true, 'principal'),
       boton('Subir una foto', false)),

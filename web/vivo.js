@@ -16,7 +16,7 @@ function pareceCarta(esquinas, ancho, alto) {
   return proporcion > 0.55 && proporcion < 0.9;
 }
 
-export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano }) {
+export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa }) {
   const idioma = elegido === 'ja' ? 'es' : elegido; // las japonesas no se reconocen
   let flujo;
   try {
@@ -119,13 +119,18 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
     function confirmar(ficha, carta) {
       const { conocidas, otras: resto } = ficha.versiones;
       const lengua = h('select', { 'aria-label': 'Idioma' },
-        Object.entries(idiomas).filter(([c]) => c !== 'ja').map(([c, n]) => h('option', { value: c }, n)));
+        Object.entries(idiomas).map(([c, n]) => h('option', { value: c }, n)));
       lengua.value = ficha.idioma;
       lengua.addEventListener('change', async () => {
         try {
+          if (lengua.value === 'ja') {
+            await japonesa(carta, r.escaneo);
+            if (abierto) seguir('Pon la siguiente carta.');
+            return;
+          }
           const otra = await api(`/api/cartas/${lengua.value}/${encodeURIComponent(carta.id)}`);
           if (abierto) confirmar(otra, carta);
-        } catch (error) { // la carta no existe en ese idioma: se queda como estaba
+        } catch (error) { // sin conexión: se queda como estaba
           avisar(error.message);
           lengua.value = ficha.idioma;
         }

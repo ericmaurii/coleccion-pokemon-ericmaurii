@@ -14,6 +14,10 @@ export async function descargarColecciones(pedir, idioma) {
   })).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || a.nombre.localeCompare(b.nombre));
 }
 
+const sinPrecios = ({ conocidas, otras }) => ({
+  conocidas: conocidas.map((v) => ({ ...v, precio: null })), otras: otras.map((v) => ({ ...v, precio: null }))
+});
+
 export function crearBusqueda({ pedir, colecciones, lista }) {
   const mapaDeColecciones = async (idioma) => new Map((await colecciones(idioma)).map((c) => [c.id, c]));
 
@@ -140,11 +144,20 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
   // rareza y tipos, en español siempre que exista, para que los filtros no se dupliquen.
   async function ficha(idioma, id) {
     const pedirEn = (i) => pedir(`/${i}/cards/${encodeURIComponent(id)}`);
-    const carta = await pedirEn(idioma);
+    // Si TCGdex no tiene la carta en ese idioma, se usan los datos en español (o en inglés):
+    // lo que manda es el idioma de la carta que tienes en la mano.
+    let carta = null;
+    let fuente;
+    for (fuente of [...new Set([idioma, 'es', 'en'])]) {
+      carta = await pedirEn(fuente);
+      if (carta) break;
+    }
     if (!carta || carta.image?.includes(`/${DIGITAL}/`)) return null;
+    const prestada = fuente !== idioma;
+    const japonesa = idioma === 'ja' && !prestada;
     const opcional = async (i) => {
-      if (i === idioma) return carta;
-      if (idioma === 'ja') return null; // las japonesas van en colecciones propias
+      if (i === fuente) return carta;
+      if (japonesa) return null; // las japonesas van en colecciones propias
       try { return await pedirEn(i); } catch { return null; }
     };
     const [ingles, espanol] = await Promise.all([opcional('en'), opcional('es')]);
@@ -153,15 +166,16 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     // Los identificadores de colección son los mismos en occidente: no hace falta descargar la
     // lista de cada idioma (tarda) solo para la fecha y las siglas.
     const delSet = async (i) => (await colecciones(i)).find((c) => c.id === carta.set.id);
-    const set = idioma === 'ja' ? await coleccionJa(carta.set.id) : await delSet('es') || await delSet('en');
+    const set = japonesa ? await coleccionJa(carta.set.id) : await delSet('es') || await delSet('en');
     return {
-      id: carta.id, idioma, nombre: carta.name, nombreEs: idioma === 'ja' ? await nombreEnEspanol(carta) : null, numero: carta.localId,
+      id: carta.id, idioma, nombre: carta.name, nombreEs: japonesa ? await nombreEnEspanol(carta) : null, prestada, numero: carta.localId,
       coleccionId: carta.set.id, coleccion: carta.set.name, coleccionFecha: set?.fecha ?? null,
       siglas: set?.siglas ?? null, totalColeccion: carta.set.cardCount?.official ?? null,
       rareza: comun.rarity && !['None', 'Ninguno', 'Ninguna'].includes(comun.rarity) ? comun.rarity : null,
       categoria: comun.category ?? null, tipos: comun.types || [],
-      imagen, imagenIdioma: imagen ? (carta.image ? idioma : 'en') : null,
-      versiones: versionesDe(ingles || carta)
+      imagen, imagenIdioma: imagen ? (carta.image ? fuente : 'en') : null,
+      // El precio de una occidental no vale para una japonesa: es otra carta.
+      versiones: idioma === 'ja' && prestada ? sinPrecios(versionesDe(ingles || carta)) : versionesDe(ingles || carta)
     };
   }
 
