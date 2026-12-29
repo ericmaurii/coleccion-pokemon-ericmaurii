@@ -23,13 +23,20 @@ export function crearNucleo({ almacen, pedir }) {
 
   // Copia local del catálogo; si no hay conexión se usa la anterior.
   const enCurso = new Map();
+  const memoria = new Map();
   function guardado(clave, caduca, descargar) {
+    const reciente = memoria.get(clave);
+    if (reciente && Date.now() - reciente.fecha < caduca) return Promise.resolve(reciente.datos);
     if (!enCurso.has(clave)) {
       enCurso.set(clave, (async () => {
         const copia = await almacen.leer('catalogo', clave);
-        if (copia && Date.now() - copia.fecha < caduca) return copia.datos;
+        if (copia && Date.now() - copia.fecha < caduca) {
+          memoria.set(clave, copia);
+          return copia.datos;
+        }
         try {
           const datos = await descargar();
+          memoria.set(clave, { fecha: Date.now(), datos });
           await almacen.poner('catalogo', clave, { fecha: Date.now(), datos });
           return datos;
         } catch (error) {
@@ -43,6 +50,15 @@ export function crearNucleo({ almacen, pedir }) {
   const colecciones = (idioma) => guardado(`colecciones-${idioma}`, 7 * DIA, () => descargarColecciones(pedir, idioma));
   const lista = (idioma) => guardado(`cartas-${idioma}`, DIA, async () => (await pedir(`/${idioma}/cards`)) || []);
   const busqueda = crearBusqueda({ pedir, colecciones, lista });
+  const fichas = new Map();
+  async function ficha(idioma, id) {
+    const clave = `${idioma}/${id}`;
+    const vista = fichas.get(clave);
+    if (vista && Date.now() - vista.fecha < 2 * 60 * 1000) return vista.datos;
+    const datos = await busqueda.ficha(idioma, id);
+    if (datos) fichas.set(clave, { fecha: Date.now(), datos });
+    return datos;
+  }
 
   // ---------- Precios ----------
   const clavePrecio = (e) => [e.idioma, e.cartaId, e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|');
@@ -154,11 +170,11 @@ export function crearNucleo({ almacen, pedir }) {
   const misma = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado;
 
   async function fichaYVersion(idioma, cartaId, elegir) {
-    const ficha = await busqueda.ficha(idioma, cartaId);
-    exigir(ficha, 'No se encontró esa carta en ese idioma.');
-    const version = [...ficha.versiones.conocidas, ...ficha.versiones.otras].find(elegir);
+    const laFicha = await ficha(idioma, cartaId);
+    exigir(laFicha, 'No se encontró esa carta en ese idioma.');
+    const version = [...laFicha.versiones.conocidas, ...laFicha.versiones.otras].find(elegir);
     exigir(version, 'Versión no válida para esta carta.');
-    return { ficha, version };
+    return { ficha: laFicha, version };
   }
 
   async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta } = {}) {
@@ -226,16 +242,20 @@ export function crearNucleo({ almacen, pedir }) {
     const metodos = pendientes.get(escaneo);
     if (!metodos) return;
     pendientes.delete(escaneo);
-    const puesto = (m) => metodos[m].indexOf(cartaId) + 1 || null;
+    const puesto = (m) => (metodos[m] ? metodos[m].indexOf(cartaId) + 1 || null : undefined);
     await almacen.poner('meta', 'escaneos', [...await meta('escaneos', []),
       { fecha: new Date().toISOString(), cartaId, texto: puesto('texto'), imagen: puesto('imagen'), combinado: puesto('combinado') }]);
   }
   async function aciertos() {
     const filas = await meta('escaneos', []);
-    const de = (m) => ({
-      primera: filas.filter((f) => f[m] === 1).length,
-      entreTres: filas.filter((f) => f[m] !== null && f[m] <= 3).length
-    });
+    const de = (m) => {
+      const usadas = filas.filter((f) => f[m] !== undefined);
+      return {
+        total: usadas.length,
+        primera: usadas.filter((f) => f[m] === 1).length,
+        entreTres: usadas.filter((f) => f[m] !== null && f[m] <= 3).length
+      };
+    };
     return { total: filas.length, texto: de('texto'), imagen: de('imagen'), combinado: de('combinado') };
   }
 
@@ -299,7 +319,7 @@ export function crearNucleo({ almacen, pedir }) {
   });
 
   return {
-    colecciones, lista, ...busqueda, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    colecciones, lista, ...busqueda, ficha, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

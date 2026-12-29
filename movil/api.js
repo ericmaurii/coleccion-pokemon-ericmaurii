@@ -41,7 +41,7 @@ const RUTAS = [
   ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
   ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
-    return escaner.identificar(body.foto, body.esquinas, body.idioma);
+    return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido);
   }],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
   ['POST', /^\/api\/importar\/copia$/, ({ body }) => nucleo.restaurar(body.copia)]

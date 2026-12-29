@@ -62,3 +62,14 @@ test('móvil: copias de ida y vuelta, y archivos malos que no borran nada', asyn
   await assert.rejects(n.restaurar({ app: 'coleccion-pokemon', formato: 1 }), /versión de PC/);
   assert.deepEqual(await n.listar(), antes);
 });
+
+test('idioma de la carta por el texto leído', async () => {
+  const { detectarIdioma } = await import('../comun/idioma.js');
+  assert.equal(detectarIdioma('Debilidad x2  Resistencia  Retirada'), 'es');
+  assert.equal(detectarIdioma('weaknes resistance retreat cost'), 'en');
+  assert.equal(detectarIdioma('Faiblesse Résistance Retraite'), 'fr');
+  assert.equal(detectarIdioma('Schwäche Resistenz Rückzug'), 'de');
+  assert.equal(detectarIdioma('Debolezza Resistenza Ritirata'), 'it');
+  assert.equal(detectarIdioma('Fraqueza Resistência Recuo'), 'pt');
+  assert.equal(detectarIdioma('x2 -30 120'), null);
+});

@@ -61,6 +61,9 @@ El PC tiene que seguir encendido y con la app abierta. No abras puertos en el ro
 
 ## Escanear una carta
 
+**En el móvil:** en **Añadir**, pulsa **📷 Escanear** y ve poniendo cartas delante de la cámara. La app detecta la carta, la reconoce y lee su idioma sola; tú solo compruebas y pulsas **✓ Guardar** (nunca guarda nada sin ese toque). Después pon la siguiente. Si no consigue leer el idioma, usa el elegido en **Añadir** y te avisa. Si no dispara sola, pulsa **Capturar ya**.
+
+
 En la pestaña **Añadir**, pulsa **Hacer foto** (o **Subir una foto**):
 
 1. Comprueba que los 4 puntos amarillos están en las esquinas de la carta; arrástralos si no.

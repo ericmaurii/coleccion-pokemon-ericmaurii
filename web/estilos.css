@@ -64,3 +64,16 @@ a.carta:hover .imagen, button.carta:hover .imagen { transform: translateY(-3px);
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .carta .imagen { transition: none; } }
 dialog:focus-visible { outline: none; }
+.vivo { position: fixed; inset: 0; z-index: 10; background: #000; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.visor { position: relative; flex: 1; min-height: 0; }
+.visor video, .visor svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.visor video { object-fit: contain; }
+.visor polygon { fill: none; stroke: var(--acento); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pie { background: var(--fondo); padding: 12px; max-height: 62dvh; overflow: auto; }
+.pie > p { margin: 0 0 10px; text-align: center; }
+.hallada { display: grid; grid-template-columns: 90px 1fr; gap: 12px; }
+.hallada .imagen { width: 90px; }
+.hallada h2 { margin: 0; }
+.pie .campos { grid-template-columns: 1fr 1fr; gap: 6px; }
+.pie .botones button { padding: 10px 6px; }
+.pie .botones .principal { flex: 2; }

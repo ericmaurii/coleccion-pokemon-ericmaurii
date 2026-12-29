@@ -65,21 +65,31 @@ const tareas = {
     const m = await preparar();
     return m.recorte.detectar(m.cv, pixeles(mapa, 700));
   },
-  // Devuelve la carta enderezada y cuánto se parece a cada carta candidata.
-  async comparar({ mapa, esquinas, ids }) {
+  async enderezar({ mapa, esquinas }) {
     const m = await preparar();
     const { ANCHO, ALTO, enderezar } = m.recorte;
     const salida = enderezar(m.cv, pixeles(mapa, 1600), esquinas);
     const lienzo = new OffscreenCanvas(ANCHO, ALTO);
     lienzo.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(salida.buffer), ANCHO, ALTO), 0, 0);
+    return { carta: lienzo.transferToImageBitmap() };
+  },
+  // Cuánto se parece la carta enderezada a cada candidata.
+  async comparar({ mapa, ids }) {
+    const m = await preparar();
     const huellas = await cargarIndice(m.huella.DIMENSIONES);
-    const vistas = [await huellaDe(m, lienzo, false), await huellaDe(m, lienzo, true)];
-    const parecidos = [];
-    for (const id of ids) {
-      const h = huellas.get(id);
-      if (h) parecidos.push([id, Math.max(...vistas.map((v) => m.huella.parecido(v, h)))]);
+    const comparar = async (girada) => {
+      const vista = await huellaDe(m, mapa, girada);
+      return ids.filter((id) => huellas.has(id)).map((id) => [id, m.huella.parecido(vista, huellas.get(id))]);
+    };
+    const mejor = (lista) => lista.reduce((n, [, p]) => Math.max(n, p), 0);
+    let parecidos = await comparar(false);
+    let girada = false;
+    // Solo se prueba del revés si derecha no convence: ahorra la mitad del tiempo.
+    if (mejor(parecidos) < 0.75) {
+      const girados = await comparar(true);
+      if (mejor(girados) > mejor(parecidos)) [parecidos, girada] = [girados, true];
     }
-    return { parecidos, carta: lienzo.transferToImageBitmap() };
+    return { parecidos, girada };
   }
 };
 

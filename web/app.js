@@ -1,4 +1,5 @@
 import { api, imagenPropia, descarga, textoCopias, alArrancar } from './api.js';
+import { escanearEnVivo, hayCamara } from './vivo.js';
 
 const vista = document.querySelector('#vista');
 const dialogo = document.querySelector('#dialogo');
@@ -184,7 +185,7 @@ async function verCarta(id) {
 const busqueda = { idioma: localStorage.getItem('idioma') || 'es', texto: '', coleccion: '', numero: '', pagina: 1, resultado: null };
 
 async function elegir(carta, escaneo) {
-  const ficha = await api(`/api/cartas/${busqueda.idioma}/${encodeURIComponent(carta.id)}`);
+  const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
   const { conocidas, otras } = ficha.versiones;
   const grupo = (titulo, lista) => lista.length > 0 && h('optgroup', { label: titulo },
     lista.map((v) => h('option', { value: v.clave }, v.etiqueta)));
@@ -305,7 +306,14 @@ async function verAnadir() {
   };
   return [
     h('h1', {}, 'Añadir carta'),
-    h('div', { class: 'botones' }, boton('📷 Hacer foto', true, 'principal'), boton('Subir una foto', false)),
+    h('div', { class: 'botones' },
+      hayCamara()
+        ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => escanearEnVivo({
+          h, api, avisar, euros, imagenDeCarta, idioma: busqueda.idioma, idiomas: opciones.idiomas, estados: opciones.estados,
+          aMano: (escaneo) => { escaneoPendiente = escaneo; }
+        })) }, '📷 Escanear')
+        : boton('📷 Hacer foto', true, 'principal'),
+      boton('Subir una foto', false)),
     await tablaAciertos().catch(() => ''),
     h('form', { onsubmit: (ev) => { ev.preventDefault(); clearTimeout(espera); buscar(); } },
       h('div', { class: 'campos' },
@@ -390,6 +398,7 @@ function proponer(r) {
   dialogo.replaceChildren(
     h('h1', {}, '¿Cuál es tu carta?'),
     r.aviso ? h('p', { class: 'suave' }, r.aviso) : '',
+    r.idioma ? h('p', { class: 'suave' }, r.idiomaDetectado ? `Idioma detectado: ${opciones.idiomas[r.idioma]}.` : 'No he podido leer el idioma: compruébalo.') : '',
     r.cartas.length
       ? h('div', { class: 'rejilla' }, r.cartas.map((c, i) => h('button', { class: 'carta', type: 'button', onclick: intentar(async () => {
         dialogo.close();
@@ -408,7 +417,8 @@ function proponer(r) {
 async function tablaAciertos() {
   const a = await api('/api/escaner/aciertos');
   if (!a.total) return '';
-  const fila = (nombre, m) => [h('dt', {}, nombre), h('dd', {}, `${m.primera} a la primera · ${m.entreTres} entre las tres primeras`)];
+  const fila = (nombre, m) => [h('dt', {}, nombre),
+    h('dd', {}, `${m.primera} a la primera · ${m.entreTres} entre las tres primeras (de ${m.total ?? a.total})`)];
   return h('details', {}, h('summary', {}, `Aciertos del escáner (${a.total} cartas)`),
     h('dl', {}, fila('Leyendo el texto', a.texto), fila('Comparando imágenes', a.imagen), fila('Las dos juntas (la que usa la app)', a.combinado)));
 }
