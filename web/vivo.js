@@ -98,7 +98,16 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
     marco.setAttribute('points', '');
     textoActual = '';
     navigator.vibrate?.(60);
-    const elegir = async (carta, lengua = carta.idioma || r.idioma || idioma) => {
+    // El idioma se lee mientras ya estás viendo la carta.
+    let aplicar = () => {};
+    let leyendo = Boolean(r.idiomaPendiente);
+    r.idiomaPendiente?.then((leido) => {
+      leyendo = false;
+      if (r.elegidoAMano) return; // manda lo que hayas elegido tú
+      if (leido) Object.assign(r, { idioma: leido, idiomaDetectado: true });
+      if (abierto) aplicar();
+    });
+    const elegir = async (carta, lengua = r.idiomaDetectado ? r.idioma : carta.idioma || r.idioma || idioma) => {
       pie.replaceChildren(h('p', {}, `${carta.nombre}…`));
       try {
         const ficha = await api(`/api/cartas/${lengua}/${encodeURIComponent(carta.id)}`);
@@ -121,7 +130,25 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       const lengua = h('select', { 'aria-label': 'Idioma' },
         Object.entries(idiomas).map(([c, n]) => h('option', { value: c }, n)));
       lengua.value = ficha.idioma;
+      const aviso = h('p', { class: 'suave' });
+      let tocado = false;
+      const pintarAviso = () => {
+        aviso.textContent = leyendo ? 'Leyendo el idioma…'
+          : !r.idiomaDetectado ? 'No he podido leer el idioma: elígelo.' : '';
+        aviso.hidden = !aviso.textContent;
+      };
+      pintarAviso();
+      aplicar = () => {
+        if (!aviso.isConnected) return; // ya se guardó o se pasó a otra
+        pintarAviso();
+        if (r.idiomaDetectado && !tocado && r.idioma !== ficha.idioma) elegir(carta, r.idioma);
+      };
       lengua.addEventListener('change', async () => {
+        tocado = true;
+        r.idiomaDetectado = true;
+        r.idioma = lengua.value;
+        r.elegidoAMano = true;
+        leyendo = false;
         try {
           if (lengua.value === 'ja') {
             await japonesa(carta, r.escaneo);
@@ -150,6 +177,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       pintarPrecio();
       const guardar = h('button', { type: 'button', class: 'principal', onclick: async () => {
         guardar.disabled = true;
+        tocado = true; // ya no se recarga la ficha aunque llegue ahora el idioma
         try {
           await api('/api/coleccion', { method: 'POST', body: {
             idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo: r.escaneo
@@ -168,8 +196,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
           h('div', {}, h('h2', {}, ficha.nombre),
             h('div', { class: 'suave' }, `${ficha.coleccion} · ${ficha.numero}/${ficha.totalColeccion ?? '?'}`),
             precio)),
-        !r.idiomaDetectado && h('p', { class: 'suave' }, 'No he podido leer el idioma: compruébalo.'),
-        r.idiomaDetectado && ficha.idioma !== r.idioma && h('p', { class: 'suave' }, `La carta parece en ${idiomas[r.idioma].toLowerCase()}: compruébalo.`),
+        aviso,
         h('div', { class: 'campos' }, lengua, version, estado, cantidad),
         h('div', { class: 'botones' }, guardar,
           h('button', { type: 'button', onclick: otras }, 'No es esta'),
@@ -227,7 +254,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
     anterior = esquinas;
     quietas = quieta ? quietas + 1 : Math.min(quietas, 0);
     decir('Sujeta quieta…');
-    if (quietas >= 2) {
+    if (quietas >= 1) {
       quietas = 0;
       ultimaVista = vista;
       await identificar(esquinas);
@@ -247,7 +274,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         modo = 'buscando';
         textoActual = '';
       }
-      await pausa(200);
+      await pausa(80);
     }
   })();
 }

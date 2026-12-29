@@ -141,6 +141,7 @@ async function verCarta(id) {
   const c = await api(`/api/coleccion/${id}`);
   const estado = selector(c.estado, opciones.estados.map(([v, n, d]) => [v, `${n}: ${d}`]));
   const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: c.cantidad });
+  const lengua = opciones.cambiarIdioma && selector(c.idioma, Object.entries(opciones.idiomas));
   const datos = [
     ['Colección', c.coleccion], ['Número', c.numero], ['Rareza', c.rareza || 'Sin rareza'],
     ['Tipo', tiposDe(c).join(', ') || '—'], ['Idioma', opciones.idiomas[c.idioma]], ['Variante', c.version],
@@ -168,11 +169,11 @@ async function verCarta(id) {
         h('dl', {}, datos.flatMap(([t, v]) => [h('dt', {}, t), h('dd', {}, v)])),
         h('form', { onsubmit: intentar(async (ev) => {
           ev.preventDefault();
-          const guardada = await api(`/api/coleccion/${c.id}`, { method: 'PUT', body: { estado: estado.value, cantidad: Number(cantidad.value) } });
+          const guardada = await api(`/api/coleccion/${c.id}`, { method: 'PUT', body: { estado: estado.value, cantidad: Number(cantidad.value), idioma: lengua ? lengua.value : undefined } });
           avisar('Cambios guardados.');
           if (guardada.id === c.id) mostrar(); else location.hash = `#/carta/${guardada.id}`;
         }) },
-          h('div', { class: 'campos' }, h('label', { class: 'ancho' }, 'Estado', estado), h('label', {}, 'Cantidad', cantidad)),
+          h('div', { class: 'campos' }, lengua && h('label', { class: 'ancho' }, 'Idioma de tu carta', lengua), h('label', { class: 'ancho' }, 'Estado', estado), h('label', {}, 'Cantidad', cantidad)),
           h('div', { class: 'botones' },
             h('button', { class: 'principal' }, 'Guardar cambios'),
             h('button', { type: 'button', class: 'peligro', onclick: intentar(async () => {
@@ -339,6 +340,7 @@ async function verAnadir() {
     espera = setTimeout(buscar, 400);
   };
   pintar();
+  if (opciones.prepararEscaner) api('/api/escaner/preparar', { method: 'POST' }).catch(() => {});
   cargarColecciones().catch((error) => avisar(error.message));
   const boton = (titulo, camara, clase) => {
     const entrada = h('input', { type: 'file', accept: 'image/*', capture: camara && 'environment', hidden: true,

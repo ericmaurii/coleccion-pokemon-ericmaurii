@@ -24,28 +24,24 @@ export function crearNucleo({ almacen, pedir }) {
   // Copia local del catálogo; si no hay conexión se usa la anterior.
   const enCurso = new Map();
   const memoria = new Map();
-  function guardado(clave, caduca, descargar) {
-    const reciente = memoria.get(clave);
-    if (reciente && Date.now() - reciente.fecha < caduca) return Promise.resolve(reciente.datos);
+  // Si la copia está vieja se usa igual y se renueva por detrás: nadie espera la descarga.
+  function renovar(clave, descargar) {
     if (!enCurso.has(clave)) {
       enCurso.set(clave, (async () => {
-        const copia = await almacen.leer('catalogo', clave);
-        if (copia && Date.now() - copia.fecha < caduca) {
-          memoria.set(clave, copia);
-          return copia.datos;
-        }
-        try {
-          const datos = await descargar();
-          memoria.set(clave, { fecha: Date.now(), datos });
-          await almacen.poner('catalogo', clave, { fecha: Date.now(), datos });
-          return datos;
-        } catch (error) {
-          if (copia) return copia.datos;
-          throw error;
-        }
+        const datos = await descargar();
+        memoria.set(clave, { fecha: Date.now(), datos });
+        await almacen.poner('catalogo', clave, { fecha: Date.now(), datos });
+        return datos;
       })().finally(() => enCurso.delete(clave)));
     }
     return enCurso.get(clave);
+  }
+  async function guardado(clave, caduca, descargar) {
+    const copia = memoria.get(clave) || await almacen.leer('catalogo', clave);
+    if (!copia) return renovar(clave, descargar);
+    memoria.set(clave, copia);
+    if (Date.now() - copia.fecha >= caduca) renovar(clave, descargar).catch(() => {});
+    return copia.datos;
   }
   const colecciones = (idioma) => guardado(`colecciones-${idioma}`, 7 * DIA, () => descargarColecciones(pedir, idioma));
   const lista = (idioma) => guardado(`cartas-${idioma}`, DIA, async () => (await pedir(`/${idioma}/cards`)) || []);
@@ -224,11 +220,24 @@ export function crearNucleo({ almacen, pedir }) {
     }
   }
 
-  const cambiar = (id, { estado, cantidad }) => enOrden(async () => {
+  const cambiar = (id, { estado, cantidad, idioma }) => enOrden(async () => {
     exigir(CODIGOS.includes(estado), 'Estado no válido.');
     cantidadValida(cantidad);
     const actual = await almacen.leer('entradas', id);
     exigir(actual, 'Esa carta ya no está en tu colección.');
+    if (idioma && idioma !== actual.idioma) {
+      exigir(Object.hasOwn(IDIOMAS, idioma), 'Idioma no válido.');
+      const laFicha = await ficha(idioma, actual.cartaId);
+      exigir(laFicha, 'No se han podido cargar los datos de la carta en ese idioma.');
+      const { conocidas, otras } = laFicha.versiones;
+      const igual = [...conocidas, ...otras].find((v) => v.tipo === actual.tipo
+        && v.primeraEdicion === actual.primeraEdicion && v.extra === actual.extra);
+      const version = igual || { tipo: actual.tipo, primeraEdicion: actual.primeraEdicion, extra: actual.extra, precio: null };
+      const nombreEs = idioma === 'ja' ? laFicha.nombreEs || actual.nombreEs || actual.nombre : '';
+      await almacen.borrar('entradas', id);
+      const nueva = await guardarEntrada({ ...laFicha, nombreEs }, version, estado, cantidad, { fechaAlta: actual.fechaAlta });
+      return ver(nueva);
+    }
     const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
     if (gemela) {
       await almacen.poner('entradas', gemela.id, { ...gemela, cantidad: Math.min(gemela.cantidad + cantidad, 9999) });

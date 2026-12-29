@@ -20,7 +20,7 @@ const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir });
 const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
-  ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS })],
+  ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true })],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
   ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],
   ['GET', /^\/api\/buscar$/, ({ q }) => nucleo.buscar({ ...q, pagina: Number(q.pagina) || 1 })],
@@ -39,9 +39,11 @@ const RUTAS = [
   ['POST', /^\/api\/precios\/actualizar$/, () => { nucleo.actualizar({ todas: true }); return nucleo.resumenPrecios(); }],
   ['PUT', /^\/api\/precios\/ajustes$/, ({ body }) => nucleo.cambiarDias(body.dias)],
   ['GET', /^\/api\/escaner\/aciertos$/, () => nucleo.aciertos()],
+  ['POST', /^\/api\/escaner\/preparar$/, () => escaner.calentar()],
   ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
   ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
+    localStorage.setItem('escaneado', '1');
     return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido);
   }],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
@@ -88,7 +90,16 @@ export const textoCopias = () => {
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
 export function alArrancar() {
   navigator.storage?.persist?.();
+  // Quien ya ha escaneado alguna vez lo encuentra preparado al abrir la app.
+  if (localStorage.getItem('escaneado')) escaner.calentar();
   nucleo.actualizar();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) nucleo.actualizar(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('../sw.js', import.meta.url));
+  if ('serviceWorker' in navigator) {
+    // Cuando llega una versión nueva se recarga sola: en el móvil la app casi nunca se cierra.
+    const habia = navigator.serviceWorker.controller;
+    if (habia) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { updateViaCache: 'none' }).then((registro) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) registro.update().catch(() => {}); });
+    });
+  }
 }

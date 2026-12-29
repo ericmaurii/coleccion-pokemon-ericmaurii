@@ -28,7 +28,7 @@ export function crearEscaner(nucleo) {
     }
     return new Promise((ok, fallo) => {
       esperando.set(++numero, { ok, fallo });
-      trabajador.postMessage({ numero, tarea, datos }, [datos.mapa]);
+      trabajador.postMessage({ numero, tarea, datos }, datos.mapa ? [datos.mapa] : []);
     });
   }
 
@@ -80,6 +80,13 @@ export function crearEscaner(nucleo) {
   };
   const probar = (tarea) => tarea.catch((error) => { console.error('No se pudo leer el texto:', error); return null; });
 
+  // Se llama al abrir «Añadir»: así el primer escaneo no tiene que esperar a descargarlo todo.
+  function calentar() {
+    for (const tarea of [pedirAlHilo('preparar', {}), cargarLector(), nucleo.lista('es'), nucleo.lista('en'),
+      nucleo.colecciones('es'), nucleo.colecciones('en')]) tarea.catch(() => {});
+    return {};
+  }
+
   const esquinas = async (base64) => pedirAlHilo('esquinas', { mapa: await abrir(base64) });
 
   // idioma: el que se usa si la carta no deja claro el suyo.
@@ -90,13 +97,11 @@ export function crearEscaner(nucleo) {
     const todas = [...new Set([...enEspanol, ...enIngles].map((c) => c.id))];
     let { carta } = await pedirAlHilo('enderezar', { mapa: await abrir(base64), esquinas: marcadas });
     const copia = await createImageBitmap(carta);
-    let [{ parecidos, girada }, leido] = await Promise.all([
-      pedirAlHilo('comparar', { mapa: copia, ids: todas }), probar(leerIdioma(carta))
-    ]);
-    if (girada) {
-      carta = girar(carta);
-      leido = await probar(leerIdioma(carta));
-    }
+    const { parecidos, girada } = await pedirAlHilo('comparar', { mapa: copia, ids: todas });
+    if (girada) carta = girar(carta);
+    // Leer el idioma es lo más lento: en vivo no se espera, llega después.
+    const lectura = probar(leerIdioma(carta));
+    const leido = rapido ? null : await lectura;
     const suyo = leido || idioma;
 
     // Las cartas del idioma de la carta y, si alguna no existe en él, la inglesa.
@@ -121,9 +126,9 @@ export function crearEscaner(nucleo) {
     ].sort((a, b) => mejores.indexOf(a.id) - mejores.indexOf(b.id));
     return {
       escaneo: nucleo.apuntarPropuesta(metodos), aviso: null, confianza: primera,
-      idioma: suyo, idiomaDetectado: Boolean(leido), cartas: encontradas
+      idioma: suyo, idiomaDetectado: Boolean(leido), idiomaPendiente: rapido ? lectura : null, cartas: encontradas
     };
   }
 
-  return { esquinas, identificar };
+  return { esquinas, identificar, calentar };
 }

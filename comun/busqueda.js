@@ -148,13 +148,14 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     // lo que manda es el idioma de la carta que tienes en la mano.
     let carta = null;
     let fuente;
-    for (fuente of [...new Set([idioma, 'es', 'en'])]) {
+    for (fuente of [...new Set([idioma, 'es', 'en', 'ja'])]) {
       carta = await pedirEn(fuente);
       if (carta) break;
     }
     if (!carta || carta.image?.includes(`/${DIGITAL}/`)) return null;
     const prestada = fuente !== idioma;
-    const japonesa = idioma === 'ja' && !prestada;
+    const japonesa = fuente === 'ja';
+    const otraCarta = prestada && (idioma === 'ja' || japonesa); // oriental y occidental no son la misma
     const opcional = async (i) => {
       if (i === fuente) return carta;
       if (japonesa) return null; // las japonesas van en colecciones propias
@@ -175,7 +176,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
       categoria: comun.category ?? null, tipos: comun.types || [],
       imagen, imagenIdioma: imagen ? (carta.image ? fuente : 'en') : null,
       // El precio de una occidental no vale para una japonesa: es otra carta.
-      versiones: idioma === 'ja' && prestada ? sinPrecios(versionesDe(ingles || carta)) : versionesDe(ingles || carta)
+      versiones: otraCarta ? sinPrecios(versionesDe(ingles || carta)) : versionesDe(ingles || carta)
     };
   }
 

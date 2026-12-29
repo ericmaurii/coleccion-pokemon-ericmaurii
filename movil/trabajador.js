@@ -65,6 +65,13 @@ const tareas = {
     const m = await preparar();
     return m.recorte.detectar(m.cv, pixeles(mapa, 700));
   },
+  // Deja cargados el recorte, el modelo y el índice antes del primer escaneo.
+  async preparar() {
+    const m = await preparar();
+    await cargarIndice(m.huella.DIMENSIONES);
+    await huellaDe(m, new OffscreenCanvas(m.recorte.ANCHO, m.recorte.ALTO).transferToImageBitmap(), false).catch(() => {});
+    return {};
+  },
   async enderezar({ mapa, esquinas }) {
     const m = await preparar();
     const { ANCHO, ALTO, enderezar } = m.recorte;
