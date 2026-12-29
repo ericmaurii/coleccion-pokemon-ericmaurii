@@ -23,7 +23,11 @@ app.listen(puerto, '0.0.0.0', (error) => {
   console.log('\nColección Pokémon en marcha. No cierres esta ventana mientras la uses.\n');
   console.log(`  En este PC:   http://localhost:${puerto}`);
   for (const red of Object.values(os.networkInterfaces()).flat()) {
-    if (red.family === 'IPv4' && !red.internal) console.log(`  En el móvil:  http://${red.address}:${puerto}`);
+    if (red.family !== 'IPv4' || red.internal) continue;
+    // Tailscale usa direcciones de 100.64.x.x a 100.127.x.x.
+    const [a, b] = red.address.split('.').map(Number);
+    const donde = a === 100 && b >= 64 && b <= 127 ? 'Desde fuera (Tailscale):' : 'En el móvil:';
+    console.log(`  ${donde}  http://${red.address}:${puerto}`);
   }
   console.log('');
   app.locals.precios.programar();

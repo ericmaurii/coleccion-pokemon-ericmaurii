@@ -28,6 +28,16 @@ Vienen de Cardmarket a través de TCGdex, en euros, y son **orientativos**: no d
 
 Se actualizan solos cada 7 días (puedes cambiarlo en la pestaña **Precios**, donde también está «Actualizar precios ahora»). Si el PC estaba apagado, se pone al día al arrancar. La gráfica empieza el día en que añades cada carta: no hay precios anteriores.
 
+## Desde cualquier wifi o con datos móviles
+
+[Tailscale](https://tailscale.com) (gratis para uso personal) une tu PC y tu móvil en una red privada, estés donde estés.
+
+1. Instálalo en el PC desde <https://tailscale.com/download> e inicia sesión.
+2. Instala la app **Tailscale** en el móvil e inicia sesión **con la misma cuenta**. Actívala.
+3. Arranca la app de cartas y abre en el móvil la dirección «Desde fuera (Tailscale)», que empieza por `100.`.
+
+El PC tiene que seguir encendido y con la app abierta. No abras puertos en el router: la app no tiene contraseña.
+
 ## Escanear una carta
 
 En la pestaña **Añadir**, pulsa **Hacer foto** (o **Subir una foto**):
