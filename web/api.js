@@ -1,4 +1,5 @@
 // Versión de PC: la pantalla habla con el servidor. (La versión de móvil usa movil/api.js.)
+export const copiarAhora = null;
 export async function api(ruta, { method = 'GET', body } = {}) {
   let respuesta;
   try {

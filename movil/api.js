@@ -4,6 +4,7 @@ import { abrirAlmacen } from './almacen.js';
 import { crearNucleo } from './nucleo.js';
 import { crearEscaner } from './escaner.js';
 import { clave, ventasDe } from '../fuente.js';
+import { configurada, subir } from '../nube.js';
 import { cargarCambio, hayDolar, deDolares } from '../moneda.js';
 
 async function pedir(ruta) {
@@ -65,6 +66,7 @@ const RUTAS = [
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
     return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido, body.sinIdioma);
   }],
+  ['GET', /^\/api\/copia$/, () => nucleo.copiaCompleta()],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
   ['POST', /^\/api\/importar\/copia$/, ({ body }) => nucleo.restaurar(body.copia)]
 ];
@@ -109,11 +111,22 @@ export const textoCopias = () => {
     + (ultima ? `Última copia descargada: ${new Date(`${ultima}T12:00:00`).toLocaleDateString('es-ES')}.` : 'Todavía no has descargado ninguna.');
 };
 
+// Copia automática a GitHub: al abrir la app, al volver y al salir, si algo ha cambiado.
+let ultimoIntento = 0;
+function copiarSola() {
+  if (!configurada() || Date.now() - ultimoIntento < 5 * 60 * 1000) return;
+  ultimoIntento = Date.now();
+  subir(() => nucleo.copiaCompleta()).catch(() => {}); // el motivo se ve en Copias
+}
+export const copiarAhora = () => subir(() => nucleo.copiaCompleta(), { reemplazar: true });
+
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
 export function alArrancar() {
   navigator.storage?.persist?.();
-  nucleo.actualizar();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) nucleo.actualizar(); });
+  nucleo.actualizar().finally(copiarSola);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) copiarSola(); else nucleo.actualizar().finally(copiarSola);
+  });
   if ('serviceWorker' in navigator) {
     // Cuando llega una versión nueva se recarga sola: en el móvil la app casi nunca se cierra.
     const habia = navigator.serviceWorker.controller;

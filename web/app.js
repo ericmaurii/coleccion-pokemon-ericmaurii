@@ -1,4 +1,5 @@
-import { api, imagenPropia, descarga, textoCopias, alArrancar } from './api.js';
+import { api, imagenPropia, descarga, textoCopias, alArrancar, copiarAhora } from './api.js';
+import * as nube from './nube.js';
 import { escanearEnVivo, hayCamara } from './vivo.js';
 import { crearMercado } from './mercado.js';
 import { camposGradeo, etiquetaGradeo } from './gradeo.js';
@@ -758,11 +759,64 @@ function importar(titulo, aceptar, alElegir) {
   return [h('button', { type: 'button', onclick: () => entrada.click() }, titulo), entrada];
 }
 
+function seccionNube() {
+  const a = nube.ajustes();
+  if (!nube.configurada()) {
+    const repo = h('input', { placeholder: 'usuario/pokedex-copias', autocapitalize: 'none', autocorrect: 'off', 'aria-label': 'Repositorio privado' });
+    const token = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Pega aquí la clave', 'aria-label': 'Clave de GitHub' });
+    const enlace = (href, texto) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texto);
+    return h('div', { class: 'producto' }, h('strong', {}, 'Copia automática en GitHub'),
+      h('ol', {},
+        h('li', {}, enlace('https://github.com/new', 'Crea un repositorio'), ' llamado pokedex-copias y marca «Private».'),
+        h('li', {}, enlace('https://github.com/settings/personal-access-tokens/new', 'Crea una clave'), ': en «Repository access» elige «Only select repositories» y ese repositorio; en «Permissions» añade «Contents» con «Read and write»; en «Expiration», la más larga. Toca «Generate token» y cópiala.'),
+        h('li', {}, 'Escribe aquí el repositorio y pega la clave.')),
+      h('label', {}, 'Repositorio', repo), h('label', {}, 'Clave', token),
+      h('button', { type: 'button', class: 'principal', onclick: intentar(async () => {
+        await nube.conectar(repo.value, token.value);
+        try {
+          const r = await copiarAhoraSiNueva();
+          avisar(r === 'hay' ? 'Conectado. Ya había una copia: recupérala o sustitúyela.' : 'Conectado.');
+        } finally { mostrar(); }
+      }) }, 'Conectar'));
+  }
+  return h('div', { class: 'producto' }, h('strong', {}, 'Copia automática en GitHub'),
+    h('span', {}, `${a.repo} · ${a.ultima ? `última: ${new Date(a.ultima).toLocaleString('es-ES')}` : 'aún sin copia desde este móvil'}`),
+    a.error && h('span', { class: 'veredicto' }, a.error),
+    h('span', { class: 'suave' }, 'Se guarda sola al abrir o cerrar la app, si algo ha cambiado.'),
+    h('div', { class: 'botones' },
+      h('button', { type: 'button', class: 'principal', onclick: intentar(async () => {
+        try {
+          const r = await copiarAhora();
+          avisar(r === 'vacia' ? 'No hay cartas que guardar.' : 'Guardada en GitHub.');
+        } finally { mostrar(); }
+      }) }, 'Guardar ahora'),
+      h('button', { type: 'button', onclick: intentar(async () => {
+        const { copia, apuntar } = await nube.bajar();
+        if (!confirm(`Se sustituirá lo que hay en este móvil por la copia de GitHub (${copia.entradas?.length ?? 0} entradas). ¿Seguir?`)) return;
+        await api('/api/importar/copia', { method: 'POST', body: { copia } });
+        apuntar();
+        avisar('Colección recuperada.');
+        location.hash = '#/';
+      }) }, 'Recuperar'),
+      h('button', { type: 'button', onclick: () => { if (confirm('¿Dejar de copiar en GitHub? Las copias ya guardadas no se borran.')) { nube.olvidar(); mostrar(); } } }, 'Desconectar')));
+}
+// Al conectar: si en GitHub ya había una copia, no se pisa.
+async function copiarAhoraSiNueva() {
+  try {
+    await nube.subir(async () => (await api('/api/copia')));
+    return 'ok';
+  } catch (error) {
+    if (error.message.startsWith('En GitHub hay una copia')) return 'hay';
+    throw error;
+  }
+}
+
 function verCopias() {
   const resultado = h('div', { 'aria-live': 'polite' });
   return [
     h('h1', {}, 'Copias de seguridad'),
     h('p', { class: 'suave' }, textoCopias()),
+    opciones.mercado && seccionNube(),
     h('h2', {}, 'Guardar'),
     h('div', { class: 'botones' },
       h('a', { class: 'boton principal', ...descarga('copia') }, 'Copia completa'),
