@@ -5,7 +5,8 @@ const PESADO = 'escaner-__PESADO__';
 const IMAGENES = 'imagenes';
 
 self.addEventListener('install', (ev) => {
-  ev.waitUntil(caches.open(APP).then((c) => c.addAll(__ARCHIVOS__)).then(() => self.skipWaiting()));
+  // «reload» salta la caché del navegador: si no, la versión nueva podría quedarse con archivos viejos.
+  ev.waitUntil(caches.open(APP).then((c) => c.addAll(__ARCHIVOS__.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {

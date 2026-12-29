@@ -81,9 +81,11 @@ export const descarga = (que) => ({
   }
 });
 
+// La pone crear-sitio.js al publicar; sirve para saber qué versión tiene el móvil.
+const VERSION = '__FECHA__';
 export const textoCopias = () => {
   const ultima = localStorage.getItem('ultimaCopia');
-  return 'Tu colección está guardada solo en este móvil. Si lo pierdes o borras los datos del navegador, la única forma de recuperarla es una copia completa: descárgala a menudo y guárdala fuera del móvil. '
+  return `Versión de la app: ${VERSION}. ` + 'Tu colección está guardada solo en este móvil. Si lo pierdes o borras los datos del navegador, la única forma de recuperarla es una copia completa: descárgala a menudo y guárdala fuera del móvil. '
     + (ultima ? `Última copia descargada: ${new Date(`${ultima}T12:00:00`).toLocaleDateString('es-ES')}.` : 'Todavía no has descargado ninguna.');
 };
 

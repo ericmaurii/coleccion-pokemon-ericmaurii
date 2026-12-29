@@ -20,6 +20,8 @@ for (const f of ['estilos.css', 'app.js', 'vivo.js']) copiar(de('web', f), a(f))
 copiar(de('comun'), a('comun'));
 for (const f of ['almacen.js', 'nucleo.js', 'escaner.js', 'trabajador.js', 'api.js']) copiar(de('movil', f), a('movil', f));
 fs.writeFileSync(a('api.js'), "export * from './movil/api.js';\n");
+const fecha = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' });
+fs.writeFileSync(a('movil', 'api.js'), fs.readFileSync(a('movil', 'api.js'), 'utf8').replace('__FECHA__', fecha));
 copiar(de('movil', 'manifest.webmanifest'), a('manifest.webmanifest'));
 for (const lado of [180, 192, 512]) await sharp(de('movil', 'icono.svg')).resize(lado, lado).png().toFile(a(`icono-${lado}.png`));
 
