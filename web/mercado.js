@@ -27,7 +27,7 @@ export function leerVentas(json) {
 
 export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas }) {
   const pestanas = (activa) => h('div', { class: 'botones pestanas' },
-    [['cajas', 'Cajas'], ['raw', 'Raw'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
+    [['cajas', 'Cajas'], ['cartas', 'Cartas'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
       h('a', { class: `boton${activa === id ? ' principal' : ''}`, href: `#/mercado/${id}` }, nombre)));
   const enlace = (href, texto) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texto);
 
@@ -170,58 +170,14 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     if (!dialogo.open) dialogo.showModal();
   }
 
-  // Precios de una carta: sin gradear (Cardmarket) y, con clave, ventas gradeadas.
-  async function precios(carta, donde) {
-    donde.replaceChildren(h('p', {}, 'Consultando…'));
-    const idioma = carta.idioma || 'es';
-    const datos = await api(`/api/cartas/${idioma}/${encodeURIComponent(carta.id)}`);
-    const sinGradear = datos.versiones.conocidas.filter((v) => v.precio).map((v) => `${v.etiqueta} ${euros(v.precio.trend)}`);
-    const psa = h('div', {});
-    donde.replaceChildren(h('div', { class: 'producto' },
-      h('div', { class: 'hallada' }, imagenDeCarta(carta.imagen && `${carta.imagen}/low.webp`, carta.nombre),
-        h('div', {}, h('h2', {}, datos.nombre), h('div', { class: 'suave' }, `${datos.coleccion} · ${datos.numero}`))),
-      h('p', {}, `Sin gradear (Cardmarket): ${sinGradear.join(' · ') || 'sin precio'}`), psa,
-      h('div', { class: 'botones' }, h('button', { type: 'button', class: 'principal', onclick: () => ficha({ ...carta, nombre: datos.nombre, numero: datos.numero, coleccion: datos.coleccion }) }, 'La tengo gradeada'))));
-    if (!clave()) return psa.replaceChildren(h('p', { class: 'suave' }, 'Para ver precios gradeados, pon tu clave gratuita más abajo.'));
-    psa.replaceChildren(h('p', {}, 'Consultando ventas gradeadas…'));
-    try {
-      const filas = await ventasPsa(carta.id);
-      psa.replaceChildren(h('p', {}, h('strong', {}, 'Gradeadas (ventas en eBay, en dólares)')),
-        filas.length ? h('table', {}, filas.map((f) => h('tr', {}, h('td', {}, `${f.empresa} ${f.nota}`),
-          h('td', {}, f.precio.toLocaleString('es-ES', { style: 'currency', currency: 'USD' })), h('td', { class: 'suave' }, f.ventas ? `${f.ventas} ventas` : ''))))
-          : h('p', { class: 'suave' }, 'sin precio'),
-        h('p', { class: 'suave' }, 'Fuente: PokemonPriceTracker. Son ventas de cartas en inglés.'));
-    } catch (error) {
-      psa.replaceChildren(h('p', { class: 'suave' }, error.message));
-    }
-  }
-
   async function verGradeadas() {
     const mias = await api('/api/gradeadas');
     const suma = (campo) => mias.reduce((n, g) => n + (g[campo] || 0), 0);
-    const detalle = h('div', {});
-    const resultados = h('div', { class: 'rejilla' });
-    let espera;
-    let turno = 0;
-    const buscar = h('input', { type: 'search', placeholder: 'Nombre o número de la carta', 'aria-label': 'Buscar carta', oninput: () => {
-      clearTimeout(espera);
-      espera = setTimeout(intentar(async () => {
-        const mio = ++turno;
-        detalle.replaceChildren();
-        if (!buscar.value.trim()) return resultados.replaceChildren();
-        const { cartas } = await api(`/api/buscar?${new URLSearchParams({ idioma: 'es', texto: buscar.value })}`);
-        if (mio !== turno) return;
-        resultados.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: intentar(async () => {
-          resultados.replaceChildren();
-          await precios(c, detalle);
-        }) }, imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre), h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
-      }), 400);
-    } });
     const nuevaClave = h('input', { type: 'password', autocomplete: 'off', placeholder: clave() ? 'Clave guardada' : 'Pega aquí tu clave', 'aria-label': 'Clave de PokemonPriceTracker' });
     return [h('h1', {}, 'Mercado'), pestanas('gradeadas'),
-      h('h2', {}, 'Consultar el precio de una carta'), buscar, resultados, detalle,
+      h('p', {}, h('a', { class: 'boton principal', href: '#/mercado/cartas' }, 'Consultar el valor de una carta')),
       h('h2', {}, 'Mis cartas gradeadas'),
-      mias.length ? h('p', {}, `Pagado ${mias.some((g) => g.pagado != null) ? euros(suma('pagado')) : 'sin anotar'} · vale según tus anotaciones ${mias.some((g) => g.valor != null) ? euros(suma('valor')) : 'sin anotar'}`) : h('p', { class: 'suave' }, 'Busca una carta arriba y toca «La tengo gradeada».'),
+      mias.length ? h('p', {}, `Pagado ${mias.some((g) => g.pagado != null) ? euros(suma('pagado')) : 'sin anotar'} · vale según tus anotaciones ${mias.some((g) => g.valor != null) ? euros(suma('valor')) : 'sin anotar'}`) : h('p', { class: 'suave' }, 'Busca una carta en «Cartas» y toca «La tengo gradeada».'),
       ...mias.map((g) => h('div', { class: 'producto' },
         h('strong', {}, `${g.carta.nombre} · ${g.empresa} ${g.nota}`),
         h('span', { class: 'suave' }, `${g.carta.coleccion} · ${g.carta.numero}${g.certificado ? ` · certificado ${g.certificado}` : ''}`),
@@ -247,8 +203,11 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
         h('p', { class: 'suave' }, 'El plan gratis da 100 consultas al día, solo ventas de cartas en inglés. Sirve para uso personal.'))];
   }
 
-  // ---------- Raw (sin gradear) ----------
-  function verRaw() {
+  // ---------- Valor de una carta, para comprar o vender ----------
+  const ventasVistas = new Map(); // para no gastar consultas al cambiar de casa o de nota
+  const enDolares = (n) => (n == null ? 'sin precio' : n.toLocaleString('es-ES', { style: 'currency', currency: 'USD' }));
+
+  function verValor(apartado, inicial) {
     const idioma = h('select', { 'aria-label': 'Idioma' }, Object.entries(idiomas()).filter(([c]) => c !== 'ja').map(([c, n]) => h('option', { value: c }, n)));
     idioma.value = 'es';
     const detalle = h('div', {});
@@ -256,27 +215,132 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     let espera;
     let turno = 0;
 
+    function elegirEntre(cartas, alElegir) {
+      resultados.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: intentar(() => alElegir(c)) },
+        imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre), h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
+    }
+
+    async function japonesa(carta) {
+      avisar('Buscando la japonesa…');
+      const { cartas, exacta } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
+      const poner = (c) => abrir({ ...c, imagen: c.imagen || carta.imagen });
+      if (exacta) return poner(exacta);
+      if (!cartas.length) return avisar('No encuentro la versión japonesa.');
+      detalle.replaceChildren(h('p', {}, 'Elige la tuya por el número de abajo:'));
+      elegirEntre(cartas, poner);
+    }
+
     async function abrir(carta) {
+      const mio = ++turno;
       resultados.replaceChildren();
       detalle.replaceChildren(h('p', {}, 'Consultando…'));
-      const datos = await api(`/api/cartas/${carta.idioma || idioma.value}/${encodeURIComponent(carta.id)}`);
+      const lengua = carta.idioma || idioma.value;
+      const datos = await api(`/api/cartas/${lengua}/${encodeURIComponent(carta.id)}`);
+      if (mio !== turno) return;
       const filas = datos.versiones.conocidas;
       const fecha = filas.find((v) => v.precio?.dia)?.precio.dia;
       const producto = filas.find((v) => v.cardmarketId)?.cardmarketId;
       const imagen = datos.imagen || carta.imagen;
+      const deQuien = { id: carta.id, nombre: datos.nombre, numero: datos.numero, coleccion: datos.coleccion, imagen };
+
+      const casa = h('select', { 'aria-label': 'Casa de gradeo' }, h('option', { value: '' }, 'Sin gradear (raw)'),
+        Object.entries(EMPRESAS).filter(([c]) => c !== 'Otra').map(([c, e]) => h('option', { value: c }, e.nombre)));
+      const nota = h('select', { 'aria-label': 'Nota' }, [10, 9.5, 9, 8.5, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => h('option', { value: n }, `Nota ${n}`)));
+      const version = h('select', { 'aria-label': 'Versión' }, filas.map((v, i) => h('option', { value: i }, v.etiqueta)));
+      const trato = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', 'aria-label': 'Precio del trato' });
+      const etiquetaTrato = h('span', {});
+      const cifra = h('p', { class: 'cifra' });
+      const explicacion = h('div', {});
+      const comparacion = h('p', { class: 'veredicto' });
+      const enlaces = h('div', { class: 'botones' });
+      const todas = h('div', {});
+      let vistos = await api('/api/vistos');
+      const claveVisto = () => `${lengua}/${carta.id}/${casa.value}/${nota.value}`;
+      const visto = h('input', { type: 'number', min: 0, step: '0.01', inputmode: 'decimal', 'aria-label': 'Precio que has visto' });
+      const cajaVisto = h('label', {}, 'Anota el precio que hayas visto (€)', visto);
+      visto.addEventListener('change', intentar(async () => {
+        vistos = await api('/api/vistos', { method: 'PUT', body: { clave: claveVisto(), precio: Number(visto.value) } });
+        pintar();
+      }));
+      let ventas = null; // null: no consultado
+      let fallo = '';
+
+      function pintar() {
+        const graduada = casa.value;
+        nota.hidden = !graduada;
+        version.hidden = Boolean(graduada) || filas.length < 2;
+        let valor = null;
+        let moneda = euros;
+        if (!graduada) {
+          const v = filas[Number(version.value) || 0];
+          valor = v?.precio?.trend ?? null;
+          explicacion.replaceChildren(h('p', { class: 'suave' }, v?.precio
+            ? `Desde ${euros(v.precio.low)} · media de 30 días ${euros(v.precio.avg30)}. Cardmarket${fecha ? `, ${fechaCorta(fecha)}` : ''}: no distingue idioma ni estado.`
+            : 'Cardmarket no tiene precio de esta carta.'));
+        } else {
+          moneda = enDolares;
+          const fila = ventas?.find((f) => f.empresa === graduada && f.nota === Number(nota.value));
+          valor = fila?.precio ?? null;
+          const e = EMPRESAS[graduada];
+          let texto = fila ? `Ventas en eBay, en dólares${fila.ventas ? ` (${fila.ventas} ventas)` : ''}. Fuente: PokemonPriceTracker, cartas en inglés.` : 'No tengo precio de esa casa con esa nota. Míralo en las ventas de eBay, abajo.';
+          if (lengua === 'ja') texto = 'La fuente gratuita no tiene gradeadas japonesas. Míralo en las ventas de eBay, abajo.';
+          else if (!clave()) texto = 'Falta tu clave gratuita (pestaña Gradeadas). Mientras, míralo en las ventas de eBay, abajo.';
+          else if (fallo) texto = fallo;
+          else if (!ventas) texto = 'Consultando ventas gradeadas…';
+          explicacion.replaceChildren(h('p', { class: 'suave' }, texto), h('p', { class: 'suave' }, `${e.nombre}: ${e.escala}. ${e.nota}`));
+        }
+        // Sin precio de la fuente, vale el que hayas anotado tú (se dice que es tuyo).
+        const mio = graduada ? vistos[claveVisto()] : null;
+        cajaVisto.hidden = !graduada || valor != null;
+        visto.value = mio?.precio ?? '';
+        if (valor == null && mio) {
+          valor = mio.precio;
+          moneda = euros;
+          explicacion.prepend(h('p', { class: 'suave' }, `Anotado por ti el ${fechaCorta(mio.dia)}.`));
+        }
+        cifra.textContent = moneda(valor);
+        etiquetaTrato.textContent = `Te piden o quieres pedir (${moneda === enDolares ? '$' : '€'})`;
+        const precio = Number(trato.value);
+        const pct = precio > 0 && valor ? Math.round((precio / valor - 1) * 100) : null;
+        comparacion.textContent = pct == null ? '' : pct === 0 ? 'Igual que el mercado.'
+          : `${Math.abs(pct)} % ${pct > 0 ? 'por encima' : 'por debajo'} del mercado.`;
+        const busca = [lengua === 'ja' ? 'pokemon japanese' : 'pokemon', carta.nombreIngles || datos.nombre, datos.numero, graduada, graduada && nota.value].filter(Boolean).join(' ');
+        enlaces.replaceChildren(...[
+          enlace(`https://www.ebay.es/sch/i.html?_nkw=${encodeURIComponent(busca)}&LH_Sold=1&LH_Complete=1`, 'Vendidas en eBay'),
+          producto && enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${producto}`, 'Ofertas en Cardmarket')].filter(Boolean));
+      }
+
+      async function consultarGradeadas() {
+        if (!casa.value || ventas || lengua === 'ja' || !clave()) return;
+        fallo = '';
+        try {
+          if (!ventasVistas.has(carta.id)) ventasVistas.set(carta.id, await ventasPsa(carta.id));
+          ventas = ventasVistas.get(carta.id);
+          todas.replaceChildren(ventas.length ? h('details', {}, h('summary', {}, 'Ver todas las notas con precio'),
+            h('table', {}, ventas.map((f) => h('tr', {}, h('td', {}, `${f.empresa} ${f.nota}`), h('td', {}, enDolares(f.precio)), h('td', { class: 'suave' }, f.ventas ? `${f.ventas} ventas` : '')))))
+            : '');
+        } catch (error) {
+          fallo = error.message;
+        }
+        pintar();
+      }
+      casa.addEventListener('change', () => { trato.value = ''; pintar(); consultarGradeadas(); });
+      for (const s of [nota, version]) s.addEventListener('change', pintar);
+      trato.addEventListener('input', pintar);
+
       detalle.replaceChildren(h('div', { class: 'producto' },
-        imagenDeCarta(imagen && `${imagen}/high.webp`, datos.nombre, 'grande'),
-        h('h2', {}, datos.nombre),
-        h('span', { class: 'suave' }, `${datos.coleccion} · ${datos.numero}${datos.rareza ? ` · ${datos.rareza}` : ''}`),
-        h('table', {},
-          h('tr', {}, ['Versión', 'Tendencia', 'Desde', 'Media 30 días'].map((t) => h('td', { class: 'suave' }, t))),
-          filas.map((v) => h('tr', {}, h('td', {}, v.etiqueta), h('td', {}, h('b', {}, euros(v.precio?.trend))),
-            h('td', {}, euros(v.precio?.low)), h('td', {}, euros(v.precio?.avg30))))),
-        h('p', { class: 'suave' }, `Carta sin gradear. Precios de Cardmarket${fecha ? ` del ${fechaCorta(fecha)}` : ''}: orientativos, no distinguen el idioma ni el estado.`),
-        producto && h('div', {}, enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${producto}`, 'Ver ofertas'))));
+        h('div', { class: 'hallada' }, imagenDeCarta(imagen && `${imagen}/low.webp`, datos.nombre),
+          h('div', {}, h('h2', {}, datos.nombre), h('div', { class: 'suave' }, `${datos.coleccion} · ${datos.numero} · ${idiomas()[lengua]}`),
+            lengua !== 'ja' && h('button', { type: 'button', onclick: intentar(() => japonesa(carta)) }, 'Ver la japonesa'))),
+        h('div', { class: 'campos' }, casa, nota, version),
+        cifra, explicacion, cajaVisto,
+        h('label', {}, etiquetaTrato, trato), comparacion,
+        enlaces, todas,
+        h('button', { type: 'button', onclick: () => ficha(deQuien, casa.value ? { empresa: casa.value, nota: Number(nota.value) } : {}) }, 'La tengo gradeada')));
+      pintar();
     }
 
-    const buscar = h('input', { type: 'search', placeholder: 'Nombre o número de la carta', 'aria-label': 'Buscar carta sin gradear', oninput: () => {
+    const buscar = h('input', { type: 'search', placeholder: 'Nombre o número de la carta', 'aria-label': 'Buscar carta', oninput: () => {
       clearTimeout(espera);
       espera = setTimeout(intentar(async () => {
         const mio = ++turno;
@@ -285,13 +349,18 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
         const { cartas } = await api(`/api/buscar?${new URLSearchParams({ idioma: idioma.value, texto: buscar.value })}`);
         if (mio !== turno) return;
         if (!cartas.length) return resultados.replaceChildren(h('p', { class: 'suave' }, 'No hay ninguna carta así.'));
-        resultados.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: intentar(() => abrir(c)) },
-          imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre), h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
+        elegirEntre(cartas, abrir);
       }), 400);
     } });
     idioma.addEventListener('change', () => buscar.dispatchEvent(new Event('input')));
-    return [h('h1', {}, 'Mercado'), pestanas('raw'), h('h2', {}, 'Cartas sin gradear'), buscar, h('div', { class: 'campos' }, idioma), resultados, detalle];
+    if (inicial) intentar(() => abrir(inicial))();
+    return [h('h1', {}, 'Mercado'), pestanas('cartas'), h('h2', {}, 'Valor de una carta'), buscar, h('div', { class: 'campos' }, idioma), resultados, detalle];
   }
 
-  return (apartado) => ({ gradeadas: verGradeadas, raw: verRaw }[apartado] || verCajas)();
+  // #/mercado/cartas/<idioma>/<carta> abre directamente la ficha (desde tu colección).
+  return (apartado, idiomaCarta, cartaId) => {
+    if (apartado === 'gradeadas') return verGradeadas();
+    if (apartado === 'cartas') return verValor(apartado, cartaId && { id: decodeURIComponent(cartaId), idioma: idiomaCarta });
+    return verCajas();
+  };
 }

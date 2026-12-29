@@ -349,13 +349,24 @@ export function crearNucleo({ almacen, pedir }) {
     return {};
   });
 
+  // Precios que el usuario ha visto y anota para una casa y nota de las que no hay fuente.
+  const vistos = () => meta('vistos', {});
+  const anotarVisto = ({ clave, precio }) => enOrden(async () => {
+    exigir(typeof clave === 'string' && clave.length <= 100, 'Datos no válidos.');
+    const todos = await vistos();
+    if (Number.isFinite(precio) && precio > 0) todos[clave] = { precio, dia: hoy() };
+    else delete todos[clave];
+    await almacen.poner('meta', 'vistos', todos);
+    return todos;
+  });
+
   async function copiaCompleta() {
     const precios = {};
     for (const clave of await almacen.claves('precios')) precios[clave] = await almacen.leer('precios', clave);
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas() }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos() }
     };
   }
 
@@ -386,6 +397,6 @@ export function crearNucleo({ almacen, pedir }) {
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, gradeadas, guardarGradeada, borrarGradeada, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, gradeadas, guardarGradeada, borrarGradeada, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

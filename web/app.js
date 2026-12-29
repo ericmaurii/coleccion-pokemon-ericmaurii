@@ -264,6 +264,7 @@ async function verCarta(id) {
           c.precio != null && c.precioMedia30 != null && `Media de 30 días: ${euros(c.precioMedia30)}.`
         ].filter(Boolean).join(' ')),
         h('p', { class: 'suave' }, AVISO_PRECIO),
+        opciones.mercado && h('p', {}, h('a', { class: 'boton', href: `#/mercado/cartas/${c.idioma}/${encodeURIComponent(c.cartaId)}` }, 'Valor para comprar o vender')),
         c.precioCompartido && h('p', { class: 'suave' }, 'Cardmarket junta esta versión con otra: el precio puede no corresponder a la tuya.'),
         grafica(historial.map((p) => ({ dia: p.dia, valor: p.trend })), 'Evolución del precio'),
         h('dl', {}, datos.flatMap(([t, v]) => [h('dt', {}, t), h('dd', {}, v)])),
@@ -751,7 +752,7 @@ let visita = 0;
 let origen = '#/'; // desde dónde se abrió la ficha
 async function mostrar() {
   const mia = ++visita;
-  const [, seccion = '', id] = location.hash.split('/');
+  const [, seccion = '', id, ...resto] = location.hash.split('/');
   const ruta = ['anadir', 'mercado', 'precios', 'copias'].includes(seccion) ? seccion : 'coleccion';
   for (const a of document.querySelectorAll('.barra a')) a.classList.toggle('activa', a.dataset.ruta === ruta);
   let contenido;
@@ -760,7 +761,7 @@ async function mostrar() {
     if (opciones.mercado) document.querySelector('[data-ruta="mercado"]').hidden = false;
     if (seccion === 'anadir') contenido = await verAnadir();
     else if (seccion === 'carta') contenido = await verCarta(id);
-    else if (seccion === 'mercado' && opciones.mercado) contenido = await verMercado(id);
+    else if (seccion === 'mercado' && opciones.mercado) contenido = await verMercado(id, ...resto);
     else if (seccion === 'albumes') contenido = await verAlbumes();
     else if (seccion === 'album') contenido = await verAlbum(id);
     else if (seccion === 'precios') contenido = await verPrecios();

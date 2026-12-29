@@ -21,6 +21,8 @@ const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
+  ['GET', /^\/api\/vistos$/, () => nucleo.vistos()],
+  ['PUT', /^\/api\/vistos$/, ({ body }) => nucleo.anotarVisto(body)],
   ['GET', /^\/api\/gradeadas$/, () => nucleo.gradeadas()],
   ['POST', /^\/api\/gradeadas$/, ({ body }) => nucleo.guardarGradeada(body)],
   ['DELETE', /^\/api\/gradeadas\/(\d+)$/, ({ p }) => nucleo.borrarGradeada(Number(p[0]))],
