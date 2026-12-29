@@ -11,7 +11,7 @@ self.addEventListener('install', (ev) => {
 });
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
-    for (const nombre of await caches.keys()) if (![APP, PESADO, INDICE, IMAGENES].includes(nombre)) await caches.delete(nombre);
+    for (const nombre of await caches.keys()) if (![APP, PESADO, INDICE, IMAGENES, 'mercado'].includes(nombre)) await caches.delete(nombre);
     await self.clients.claim();
   })());
 });
@@ -31,6 +31,17 @@ self.addEventListener('fetch', (ev) => {
   if (url.hostname === 'assets.tcgdex.net') {
     // Se piden con permiso CORS para que ocupen lo que pesan y no se llene el almacenamiento.
     ev.respondWith(primeroGuardado(new Request(url, { mode: 'cors' }), IMAGENES));
+  } else if (url.origin === self.location.origin && url.pathname.includes('/mercado/') && url.pathname.endsWith('.json')) {
+    // Los precios de cajas: los de hoy si hay conexión; si no, los últimos guardados.
+    ev.respondWith(caches.open('mercado').then(async (caja) => {
+      try {
+        const respuesta = await fetch(ev.request, { cache: 'no-cache' });
+        if (respuesta.ok) caja.put(ev.request, respuesta.clone());
+        return respuesta;
+      } catch {
+        return (await caja.match(ev.request)) || Response.error();
+      }
+    }));
   } else if (url.origin === self.location.origin) {
     const cajon = /\/indice\//.test(url.pathname) ? INDICE : /\/(vendor|modelo)\//.test(url.pathname) ? PESADO : APP;
     ev.respondWith(primeroGuardado(ev.request, cajon));

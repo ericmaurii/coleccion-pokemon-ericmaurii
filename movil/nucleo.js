@@ -318,13 +318,38 @@ export function crearNucleo({ almacen, pedir }) {
     return { importadas, errores: errores.slice(0, 20), fallidas: errores.length };
   }
 
+  // Cartas gradeadas: lo que anota el usuario (empresa, nota, certificado y sus precios).
+  const gradeadas = () => meta('gradeadas', []);
+  const guardarGradeada = (datos) => enOrden(async () => {
+    const texto = (v, n) => String(v ?? '').slice(0, n);
+    const dinero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+    exigir(datos?.carta && Number.isFinite(datos.nota) && datos.nota >= 1 && datos.nota <= 10, 'Pon una nota entre 1 y 10.');
+    const lista = await gradeadas();
+    const id = lista.some((g) => g.id === datos.id) ? datos.id : lista.reduce((n, g) => Math.max(n, g.id), 0) + 1;
+    const { carta } = datos;
+    const nueva = {
+      id, empresa: texto(datos.empresa, 10), nota: datos.nota, certificado: texto(datos.certificado, 30),
+      pagado: dinero(datos.pagado), valor: dinero(datos.valor),
+      carta: {
+        id: texto(carta.id, 60), nombre: texto(carta.nombre, 80), numero: texto(carta.numero, 20), coleccion: texto(carta.coleccion, 80),
+        imagen: String(carta.imagen || '').startsWith(IMAGENES) ? carta.imagen : null
+      }
+    };
+    await almacen.poner('meta', 'gradeadas', [...lista.filter((g) => g.id !== id), nueva].sort((a, b) => a.id - b.id));
+    return nueva;
+  });
+  const borrarGradeada = (id) => enOrden(async () => {
+    await almacen.poner('meta', 'gradeadas', (await gradeadas()).filter((g) => g.id !== id));
+    return {};
+  });
+
   async function copiaCompleta() {
     const precios = {};
     for (const clave of await almacen.claves('precios')) precios[clave] = await almacen.leer('precios', clave);
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []) }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas() }
     };
   }
 
@@ -336,7 +361,10 @@ export function crearNucleo({ almacen, pedir }) {
         && [e.cartaId, e.idioma, e.nombre, e.numero, e.coleccion, e.tipo, e.extra, e.fechaAlta].every(texto)
         && CODIGOS.includes(e.estado) && Array.isArray(e.tipos)
         && (e.imagen == null || (texto(e.imagen) && e.imagen.startsWith(IMAGENES))))
-      && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object');
+      && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object')
+      && (copia.meta.gradeadas === undefined || (Array.isArray(copia.meta.gradeadas)
+        && copia.meta.gradeadas.every((g) => g && Number.isInteger(g.id) && g.carta && typeof g.carta.nombre === 'string'
+          && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))));
     if (!valida) {
       throw new ErrorCopia(copia?.formato === 1
         ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
@@ -352,6 +380,6 @@ export function crearNucleo({ almacen, pedir }) {
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, gradeadas, guardarGradeada, borrarGradeada, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

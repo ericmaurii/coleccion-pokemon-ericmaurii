@@ -20,7 +20,10 @@ const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir });
 const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
-  ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true })],
+  ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
+  ['GET', /^\/api\/gradeadas$/, () => nucleo.gradeadas()],
+  ['POST', /^\/api\/gradeadas$/, ({ body }) => nucleo.guardarGradeada(body)],
+  ['DELETE', /^\/api\/gradeadas\/(\d+)$/, ({ p }) => nucleo.borrarGradeada(Number(p[0]))],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
   ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],
   ['GET', /^\/api\/albumes\/([^/]+)$/, async ({ p }) => {

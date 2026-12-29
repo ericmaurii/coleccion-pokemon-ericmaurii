@@ -70,6 +70,11 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 - **Progreso por colección:** desde **Colección**, cuántas tienes de cada una, cuáles faltan y (a petición) lo que cuestan.
 - **Aviso de copia:** con 5 cartas nuevas sin copia, o alguna de hace más de una semana, la app te lo recuerda.
 
+## Mercado
+
+- **Cajas:** productos cerrados con el precio en euros de los ficheros que Cardmarket publica para descargar, renovados cada día. Compara hasta cuatro, por precio por sobre o frente a la tendencia.
+- **Gradeadas:** anota empresa, nota, certificado y precios. Con una clave gratuita de PokemonPriceTracker (uso personal) se consultan ventas PSA de cartas en inglés, en dólares.
+
 ## Escanear una carta
 
 **En el móvil:** en **Añadir**, pulsa **📷 Escanear** y ve poniendo cartas delante de la cámara. La app detecta la carta, la reconoce y lee su idioma sola; tú solo compruebas y pulsas **✓ Guardar** (nunca guarda nada sin ese toque). Después pon la siguiente. Si no consigue leer el idioma, usa el elegido en **Añadir** y te avisa. Si no dispara sola, pulsa **Capturar ya**.

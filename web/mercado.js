@@ -1,0 +1,251 @@
+/* Apartado Mercado: cajas cerradas (Cardmarket) y cartas gradeadas. Solo en la versión del móvil. */
+
+// Empresas que gradean y dónde comprobar un certificado en su propia web.
+export const EMPRESAS = {
+  PSA: { nombre: 'PSA (EE. UU.)', escala: 'de 1 a 10', comprobar: (n) => `https://www.psacard.com/cert/${encodeURIComponent(n)}`, nota: 'La más reconocida y la que mejor suele venderse.' },
+  BGS: { nombre: 'Beckett / BGS (EE. UU.)', escala: 'de 1 a 10, con medios puntos y cuatro subnotas', comprobar: () => 'https://www.beckett.com/grading/card-lookup', nota: 'Su 10 «Black Label» es muy difícil.' },
+  CGC: { nombre: 'CGC Cards (EE. UU.)', escala: 'de 1 a 10, con medios puntos', comprobar: () => 'https://www.cgccards.com/certlookup/', nota: 'Suele venderse algo por debajo de PSA.' },
+  SGC: { nombre: 'SGC (EE. UU.)', escala: 'de 1 a 10', comprobar: () => 'https://www.gosgc.com/', nota: 'Poco habitual en Pokémon.' },
+  TAG: { nombre: 'TAG (EE. UU.)', escala: 'de 1 a 10', comprobar: () => 'https://taggrading.com/', nota: 'Gradea con ayuda de imágenes por ordenador.' },
+  ACE: { nombre: 'ACE (Reino Unido)', escala: 'de 1 a 10', comprobar: () => 'https://acegrading.com/', nota: 'Habitual en Europa.' },
+  Otra: { nombre: 'Otra', escala: 'la suya', comprobar: null, nota: '' }
+};
+
+// Precios PSA de PokemonPriceTracker con la clave gratuita del propio usuario.
+export function leerVentas(json) {
+  const carta = Array.isArray(json?.data) ? json.data[0] : json?.data;
+  const bloque = carta?.ebay?.salesByGrade || carta?.ebay || {};
+  const filas = [];
+  for (const [clave, v] of Object.entries(bloque)) {
+    const m = clave.match(/^(psa|cgc|bgs|sgc|tag|ace)[ _-]?(\d+(?:[._]5)?)$/i);
+    if (!m) continue;
+    const precio = [v?.smartMarketPrice?.price, v?.smartMarketPrice, v?.medianPrice, v?.averagePrice, v?.avg].find((x) => typeof x === 'number' && x > 0);
+    if (precio) filas.push({ empresa: m[1].toUpperCase(), nota: Number(m[2].replace('_', '.')), precio, ventas: v?.count ?? v?.salesCount ?? null });
+  }
+  return filas.sort((a, b) => a.empresa.localeCompare(b.empresa) || b.nota - a.nota);
+}
+
+export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo }) {
+  const pestanas = (activa) => h('div', { class: 'botones pestanas' },
+    [['cajas', 'Cajas'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
+      h('a', { class: `boton${activa === id ? ' principal' : ''}`, href: `#/mercado/${id}` }, nombre)));
+  const enlace = (href, texto) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texto);
+
+  // ---------- Cajas ----------
+  let cajas;
+  const comparadas = new Map(); // id -> { producto, pedido, sobres }
+
+  async function verCajas() {
+    cajas ??= await fetch('mercado/cajas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!cajas) return [h('h1', {}, 'Mercado'), pestanas('cajas'), h('p', {}, 'Ahora mismo no se han podido cargar los precios de cajas. Prueba más tarde.')];
+    const todos = cajas.productos.map(([id, nombre, tipo, tendencia, desde, alta]) => ({ id, nombre, tipo, tendencia, desde, alta }));
+    const texto = h('input', { type: 'search', placeholder: 'Nombre en inglés (p. ej. 151, 30th)', 'aria-label': 'Buscar producto' });
+    const tipo = h('select', { 'aria-label': 'Tipo' }, h('option', { value: '' }, 'Todos los tipos'),
+      [...new Set(todos.map((p) => p.tipo))].sort().map((t) => h('option', { value: t }, t)));
+    tipo.value = 'Caja de sobres';
+    const orden = h('select', { 'aria-label': 'Orden' }, [['nuevo', 'Más nuevos'], ['barato', 'Más baratos'], ['caro', 'Más caros']]
+      .map(([v, n]) => h('option', { value: v }, n)));
+    const lista = h('div', {});
+    const comparador = h('div', {});
+
+    function pintarComparador() {
+      if (!comparadas.size) return comparador.replaceChildren(h('p', { class: 'suave' }, 'Toca «Comparar» en dos o más productos para ver cuál te conviene.'));
+      const veredicto = h('p', { class: 'veredicto' });
+      const calcular = () => {
+        const filas = [...comparadas.values()].map((c) => {
+          const paga = c.pedido || c.producto.tendencia;
+          return { ...c, paga, porSobre: paga && c.sobres ? paga / c.sobres : null,
+            frente: c.pedido && c.producto.tendencia ? c.pedido / c.producto.tendencia - 1 : null };
+        });
+        for (const f of filas) {
+          f.resultado.textContent = [
+            f.porSobre != null && `${euros(f.porSobre)} por sobre`,
+            f.frente != null && `${Math.abs(Math.round(f.frente * 100))} % ${f.frente > 0 ? 'más cara' : 'más barata'} que la tendencia`
+          ].filter(Boolean).join(' · ');
+        }
+        const conSobre = filas.filter((f) => f.porSobre != null);
+        const conPrecio = filas.filter((f) => f.frente != null);
+        if (filas.length > 1 && conSobre.length === filas.length) {
+          const mejor = conSobre.reduce((a, b) => (b.porSobre < a.porSobre ? b : a));
+          veredicto.textContent = `Sale mejor el sobre en: ${mejor.producto.nombre}.`;
+        } else if (conPrecio.length > 1) {
+          const mejor = conPrecio.reduce((a, b) => (b.frente < a.frente ? b : a));
+          veredicto.textContent = mejor.frente > 0
+            ? `Todas te las piden por encima del mercado; la que menos: ${mejor.producto.nombre}.`
+            : `Mejor oferta frente al mercado: ${mejor.producto.nombre}.`;
+        } else veredicto.textContent = 'Escribe cuánto te piden o cuántos sobres trae cada una y te digo cuál conviene.';
+      };
+      const tarjetas = [...comparadas.values()].map((c) => {
+        const campo = (nombre, clave, extra) => h('label', {}, nombre, h('input', {
+          type: 'number', min: 0, inputmode: 'decimal', ...extra, value: c[clave] || '',
+          oninput: (ev) => { c[clave] = Number(ev.target.value) || 0; calcular(); }
+        }));
+        c.resultado = h('p', { class: 'cifra-peq' });
+        return h('div', { class: 'producto' },
+          h('strong', {}, c.producto.nombre),
+          h('span', {}, `Tendencia ${euros(c.producto.tendencia)} · desde ${euros(c.producto.desde)}`),
+          h('div', { class: 'campos' }, campo('Te piden (€)', 'pedido', { step: '0.01' }), campo('Sobres que trae', 'sobres', { step: 1 })),
+          c.resultado,
+          h('button', { type: 'button', onclick: () => { comparadas.delete(c.producto.id); pintar(); pintarComparador(); } }, 'Quitar'));
+      });
+      comparador.replaceChildren(h('h2', {}, 'Comparativa'), ...tarjetas, veredicto);
+      calcular();
+    }
+
+    function pintar() {
+      const palabras = texto.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const visibles = todos.filter((p) => (!tipo.value || p.tipo === tipo.value) && palabras.every((w) => p.nombre.toLowerCase().includes(w)));
+      const precio = (p, sin) => p.tendencia ?? sin;
+      visibles.sort(orden.value === 'barato' ? (a, b) => precio(a, 1e12) - precio(b, 1e12)
+        : orden.value === 'caro' ? (a, b) => precio(b, -1) - precio(a, -1)
+          : (a, b) => b.alta.localeCompare(a.alta) || b.id - a.id);
+      lista.replaceChildren(
+        h('p', { class: 'suave' }, `${visibles.length} productos${visibles.length > 40 ? ', se muestran 40: escribe para afinar' : ''}`),
+        ...visibles.slice(0, 40).map((p) => h('div', { class: 'producto' },
+          h('strong', {}, p.nombre),
+          h('span', {}, h('b', {}, euros(p.tendencia)), ` tendencia · desde ${euros(p.desde)} · ${p.tipo}`),
+          h('div', { class: 'botones' },
+            h('button', { type: 'button', disabled: comparadas.has(p.id) || null, onclick: () => {
+              if (comparadas.size >= 4) return avisar('Compara como mucho cuatro a la vez.');
+              comparadas.set(p.id, { producto: p, pedido: 0, sobres: 0 });
+              pintar();
+              pintarComparador();
+            } }, comparadas.has(p.id) ? 'En la comparativa' : 'Comparar'),
+            enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${p.id}`, 'Ver ofertas')))));
+    }
+    texto.addEventListener('input', pintar);
+    tipo.addEventListener('change', pintar);
+    orden.addEventListener('change', pintar);
+    pintar();
+    pintarComparador();
+    return [h('h1', {}, 'Mercado'), pestanas('cajas'),
+      h('p', { class: 'suave' }, `Precios de Cardmarket en euros del ${fechaCorta(cajas.fecha.slice(0, 10))}. Son orientativos: no distinguen el idioma ni incluyen el envío, y «desde» puede ser una oferta en mal estado o en otro idioma.`),
+      comparador, texto, h('div', { class: 'campos' }, tipo, orden), lista];
+  }
+
+  // ---------- Gradeadas ----------
+  const clave = () => localStorage.getItem('claveGradeadas') || '';
+
+  async function ventasPsa(cartaId) {
+    const en = await fetch(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(cartaId)}`).then((r) => (r.ok ? r.json() : null));
+    const tienda = en?.pricing?.tcgplayer || {};
+    const producto = Object.values(tienda).find((v) => v?.productId)?.productId;
+    if (!producto) throw new Error('No sé identificar esta carta en la fuente de gradeadas (solo tiene cartas en inglés).');
+    const r = await fetch(`https://www.pokemonpricetracker.com/api/v2/cards?tcgPlayerId=${producto}&includeEbay=true`, { headers: { Authorization: `Bearer ${clave()}` } });
+    if (r.status === 401 || r.status === 403) throw new Error('La clave no vale. Revísala.');
+    if (r.status === 429) throw new Error('Has gastado las consultas gratis de hoy. Mañana vuelven.');
+    if (!r.ok) throw new Error(`La fuente de gradeadas no responde (${r.status}).`);
+    return leerVentas(await r.json());
+  }
+
+  function ficha(carta, previa = {}) {
+    const empresa = h('select', {}, Object.entries(EMPRESAS).map(([v, e]) => h('option', { value: v }, e.nombre)));
+    empresa.value = previa.empresa || 'PSA';
+    const info = h('p', { class: 'suave' });
+    const pintarInfo = () => { const e = EMPRESAS[empresa.value]; info.textContent = `Nota ${e.escala}. ${e.nota}`; };
+    empresa.addEventListener('change', pintarInfo);
+    pintarInfo();
+    const campo = (nombre, attrs) => { const i = h('input', attrs); return [i, h('label', {}, nombre, i)]; };
+    const [nota, lNota] = campo('Nota', { type: 'number', min: 1, max: 10, step: 0.5, inputmode: 'decimal', required: true, value: previa.nota ?? '' });
+    const [certificado, lCert] = campo('N.º de certificado', { type: 'text', maxlength: 30, value: previa.certificado ?? '' });
+    const [pagado, lPagado] = campo('Pagado (€)', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', value: previa.pagado ?? '' });
+    const [valor, lValor] = campo('Vale hoy (€), según tú', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', value: previa.valor ?? '' });
+    dialogo.replaceChildren(h('form', { onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      const n = (i) => (i.value === '' ? null : Number(i.value));
+      await api('/api/gradeadas', { method: 'POST', body: {
+        id: previa.id, carta: { id: carta.id, nombre: carta.nombre, numero: carta.numero, coleccion: carta.coleccion, imagen: carta.imagen || null },
+        empresa: empresa.value, nota: n(nota), certificado: certificado.value.trim(), pagado: n(pagado), valor: n(valor)
+      } });
+      dialogo.close();
+      avisar('Guardada.');
+      location.hash = '#/mercado/gradeadas';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }) },
+      h('h1', {}, carta.nombre), h('p', { class: 'suave' }, `${carta.coleccion} · ${carta.numero}`),
+      h('label', {}, 'Empresa que la ha gradeado', empresa), info,
+      h('div', { class: 'campos' }, lNota, lCert, lPagado, lValor),
+      h('div', { class: 'botones' }, h('button', { class: 'principal' }, 'Guardar'),
+        h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
+    if (!dialogo.open) dialogo.showModal();
+  }
+
+  // Precios de una carta: sin gradear (Cardmarket) y, con clave, ventas gradeadas.
+  async function precios(carta, donde) {
+    donde.replaceChildren(h('p', {}, 'Consultando…'));
+    const idioma = carta.idioma || 'es';
+    const datos = await api(`/api/cartas/${idioma}/${encodeURIComponent(carta.id)}`);
+    const sinGradear = datos.versiones.conocidas.filter((v) => v.precio).map((v) => `${v.etiqueta} ${euros(v.precio.trend)}`);
+    const psa = h('div', {});
+    donde.replaceChildren(h('div', { class: 'producto' },
+      h('div', { class: 'hallada' }, imagenDeCarta(carta.imagen && `${carta.imagen}/low.webp`, carta.nombre),
+        h('div', {}, h('h2', {}, datos.nombre), h('div', { class: 'suave' }, `${datos.coleccion} · ${datos.numero}`))),
+      h('p', {}, `Sin gradear (Cardmarket): ${sinGradear.join(' · ') || 'sin precio'}`), psa,
+      h('div', { class: 'botones' }, h('button', { type: 'button', class: 'principal', onclick: () => ficha({ ...carta, nombre: datos.nombre, numero: datos.numero, coleccion: datos.coleccion }) }, 'La tengo gradeada'))));
+    if (!clave()) return psa.replaceChildren(h('p', { class: 'suave' }, 'Para ver precios gradeados, pon tu clave gratuita más abajo.'));
+    psa.replaceChildren(h('p', {}, 'Consultando ventas gradeadas…'));
+    try {
+      const filas = await ventasPsa(carta.id);
+      psa.replaceChildren(h('p', {}, h('strong', {}, 'Gradeadas (ventas en eBay, en dólares)')),
+        filas.length ? h('table', {}, filas.map((f) => h('tr', {}, h('td', {}, `${f.empresa} ${f.nota}`),
+          h('td', {}, f.precio.toLocaleString('es-ES', { style: 'currency', currency: 'USD' })), h('td', { class: 'suave' }, f.ventas ? `${f.ventas} ventas` : ''))))
+          : h('p', { class: 'suave' }, 'sin precio'),
+        h('p', { class: 'suave' }, 'Fuente: PokemonPriceTracker. Son ventas de cartas en inglés.'));
+    } catch (error) {
+      psa.replaceChildren(h('p', { class: 'suave' }, error.message));
+    }
+  }
+
+  async function verGradeadas() {
+    const mias = await api('/api/gradeadas');
+    const suma = (campo) => mias.reduce((n, g) => n + (g[campo] || 0), 0);
+    const detalle = h('div', {});
+    const resultados = h('div', { class: 'rejilla' });
+    let espera;
+    let turno = 0;
+    const buscar = h('input', { type: 'search', placeholder: 'Nombre o número de la carta', 'aria-label': 'Buscar carta', oninput: () => {
+      clearTimeout(espera);
+      espera = setTimeout(intentar(async () => {
+        const mio = ++turno;
+        detalle.replaceChildren();
+        if (!buscar.value.trim()) return resultados.replaceChildren();
+        const { cartas } = await api(`/api/buscar?${new URLSearchParams({ idioma: 'es', texto: buscar.value })}`);
+        if (mio !== turno) return;
+        resultados.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: intentar(async () => {
+          resultados.replaceChildren();
+          await precios(c, detalle);
+        }) }, imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre), h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
+      }), 400);
+    } });
+    const nuevaClave = h('input', { type: 'password', autocomplete: 'off', placeholder: clave() ? 'Clave guardada' : 'Pega aquí tu clave', 'aria-label': 'Clave de PokemonPriceTracker' });
+    return [h('h1', {}, 'Mercado'), pestanas('gradeadas'),
+      h('h2', {}, 'Consultar el precio de una carta'), buscar, resultados, detalle,
+      h('h2', {}, 'Mis cartas gradeadas'),
+      mias.length ? h('p', {}, `Pagado ${mias.some((g) => g.pagado != null) ? euros(suma('pagado')) : 'sin anotar'} · vale según tus anotaciones ${mias.some((g) => g.valor != null) ? euros(suma('valor')) : 'sin anotar'}`) : h('p', { class: 'suave' }, 'Busca una carta arriba y toca «La tengo gradeada».'),
+      ...mias.map((g) => h('div', { class: 'producto' },
+        h('strong', {}, `${g.carta.nombre} · ${g.empresa} ${g.nota}`),
+        h('span', { class: 'suave' }, `${g.carta.coleccion} · ${g.carta.numero}${g.certificado ? ` · certificado ${g.certificado}` : ''}`),
+        h('span', {}, `Pagado ${g.pagado == null ? '—' : euros(g.pagado)} · vale ${g.valor == null ? 'sin anotar' : euros(g.valor)}`),
+        h('div', { class: 'botones' },
+          h('button', { type: 'button', onclick: () => ficha(g.carta, g) }, 'Editar'),
+          h('button', { type: 'button', onclick: intentar(async () => {
+            if (!confirm(`¿Borrar ${g.carta.nombre} ${g.empresa} ${g.nota}?`)) return;
+            await api(`/api/gradeadas/${g.id}`, { method: 'DELETE' });
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          }) }, 'Borrar'),
+          g.certificado && EMPRESAS[g.empresa]?.comprobar && enlace(EMPRESAS[g.empresa].comprobar(g.certificado), 'Comprobar certificado')))),
+      h('details', {}, h('summary', {}, 'Precios gradeados: poner mi clave gratuita'),
+        h('ol', {}, h('li', {}, 'Entra en ', enlace('https://www.pokemonpricetracker.com/api', 'pokemonpricetracker.com'), ' y crea una cuenta gratuita (no pide tarjeta).'),
+          h('li', {}, 'Copia tu clave (API key).'), h('li', {}, 'Pégala aquí. Se queda solo en este móvil.')),
+        nuevaClave,
+        h('div', { class: 'botones' }, h('button', { type: 'button', onclick: () => {
+          const v = nuevaClave.value.trim();
+          if (v) localStorage.setItem('claveGradeadas', v); else localStorage.removeItem('claveGradeadas');
+          nuevaClave.value = '';
+          avisar(v ? 'Clave guardada.' : 'Clave borrada.');
+        } }, 'Guardar clave')),
+        h('p', { class: 'suave' }, 'El plan gratis da 100 consultas al día, solo ventas de cartas en inglés. Sirve para uso personal.'))];
+  }
+
+  return (apartado) => (apartado === 'gradeadas' ? verGradeadas() : verCajas());
+}

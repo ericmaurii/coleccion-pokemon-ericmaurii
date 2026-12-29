@@ -1,5 +1,6 @@
 import { api, imagenPropia, descarga, textoCopias, alArrancar } from './api.js';
 import { escanearEnVivo, hayCamara } from './vivo.js';
+import { crearMercado } from './mercado.js';
 
 const vista = document.querySelector('#vista');
 const dialogo = document.querySelector('#dialogo');
@@ -728,13 +729,15 @@ let visita = 0;
 async function mostrar() {
   const mia = ++visita;
   const [, seccion = '', id] = location.hash.split('/');
-  const ruta = ['anadir', 'precios', 'copias'].includes(seccion) ? seccion : 'coleccion';
+  const ruta = ['anadir', 'mercado', 'precios', 'copias'].includes(seccion) ? seccion : 'coleccion';
   for (const a of document.querySelectorAll('.barra a')) a.classList.toggle('activa', a.dataset.ruta === ruta);
   let contenido;
   try {
     await cargarOpciones();
+    if (opciones.mercado) document.querySelector('[data-ruta="mercado"]').hidden = false;
     if (seccion === 'anadir') contenido = await verAnadir();
     else if (seccion === 'carta') contenido = await verCarta(id);
+    else if (seccion === 'mercado' && opciones.mercado) contenido = await verMercado(id);
     else if (seccion === 'albumes') contenido = await verAlbumes();
     else if (seccion === 'album') contenido = await verAlbum(id);
     else if (seccion === 'precios') contenido = await verPrecios();
@@ -745,6 +748,8 @@ async function mostrar() {
   }
   if (mia === visita) vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
 }
+
+const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo });
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
 alArrancar();
