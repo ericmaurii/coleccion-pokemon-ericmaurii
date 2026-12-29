@@ -63,6 +63,13 @@ El PC tiene que seguir encendido y con la app abierta. No abras puertos en el ro
 
 Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta. Después elige **Idioma de tu carta**. Si es japonesa, la app te enseña las versiones japonesas de ese Pokémon o ilustrador para que toques la tuya (o filtres por el número impreso): TCGdex las guarda aparte y muchas no tienen imagen ni precio. Si la tuya no sale, **No sale: japonesa con datos en español** la guarda como japonesa, con nombre e imagen en español y sin precio. Lo mismo con cualquier idioma que TCGdex no tenga para esa carta: se respeta el idioma que elijas. Si la japonesa no tiene imagen, se usa la de la carta que habías buscado. Las japonesas se enseñan en tu colección con el nombre en español.
 
+## Tandas, progreso y copias
+
+- **Errores:** «Mal escaneada: repetir» descarta lo leído; «Deshacer» quita la última carta guardada.
+- **Tanda:** arriba del escáner puedes fijar el idioma de todas las cartas que vas a pasar. Con japonés, si hay una sola japonesa del mismo Pokémon, dibujante y fecha, se propone directamente.
+- **Progreso por colección:** desde **Colección**, cuántas tienes de cada una, cuáles faltan y (a petición) lo que cuestan.
+- **Aviso de copia:** con 5 cartas nuevas sin copia, o alguna de hace más de una semana, la app te lo recuerda.
+
 ## Escanear una carta
 
 **En el móvil:** en **Añadir**, pulsa **📷 Escanear** y ve poniendo cartas delante de la cámara. La app detecta la carta, la reconoce y lee su idioma sola; tú solo compruebas y pulsas **✓ Guardar** (nunca guarda nada sin ese toque). Después pon la siguiente. Si no consigue leer el idioma, usa el elegido en **Añadir** y te avisa. Si no dispara sola, pulsa **Capturar ya**.

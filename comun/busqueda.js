@@ -125,7 +125,29 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     const puntos = (c) => (dibujante.has(c.id) ? 2 : 0) + (c.image ? 1 : 0);
     const validas = posibles.filter((c) => porId.has(coleccionDe(c)))
       .sort((a, b) => puntos(b) - puntos(a) || lejos(a) - lejos(b)).slice(0, 150);
-    return { total: validas.length, cartas: (await resumenes('ja', validas, porId)).map((c) => ({ ...c, idioma: 'ja' })) };
+    const cartas = (await resumenes('ja', validas, porId)).map((c) => ({ ...c, idioma: 'ja' }));
+    // La misma carta suele coincidir en Pokémon, dibujante y fecha: si solo hay una así, es esa.
+    const coincide = (c) => {
+      const dias = (salio - Date.parse(porId.get(coleccionDe(c))?.fecha || '')) / 86_400_000;
+      return dibujante.has(c.id) && dias >= -30 && dias <= 200;
+    };
+    const mismas = delPokemon.length ? validas.filter(coincide) : [];
+    return { total: validas.length, cartas, exacta: mismas.length === 1 ? cartas.find((c) => c.id === mismas[0].id) : null };
+  }
+
+  // Todas las cartas de una colección, para ver cuántas tienes y cuáles faltan.
+  async function album(id) {
+    let porDefecto = null;
+    for (const idioma of ['es', 'en', 'ja']) {
+      const c = await pedir(`/${idioma}/sets/${encodeURIComponent(id)}`).catch(() => null);
+      if (!c?.cards?.length) continue;
+      porDefecto = {
+        id: c.id, nombre: c.name, idioma,
+        cartas: c.cards.map((x) => ({ id: x.id, numero: x.localId, nombre: x.name, imagen: x.image || null }))
+      };
+      break;
+    }
+    return porDefecto;
   }
 
   // El nombre en español de un Pokémon japonés sale de su número de Pokédex (el nombre más
@@ -182,5 +204,5 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     };
   }
 
-  return { buscar, porIds, ficha, japonesas };
+  return { buscar, porIds, ficha, japonesas, album };
 }

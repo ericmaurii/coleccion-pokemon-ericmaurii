@@ -23,6 +23,11 @@ const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true })],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
   ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],
+  ['GET', /^\/api\/albumes\/([^/]+)$/, async ({ p }) => {
+    const album = await nucleo.album(decodeURIComponent(p[0]));
+    if (!album) throw new Error('No se pudo cargar esa colección.');
+    return album;
+  }],
   ['GET', /^\/api\/buscar$/, ({ q }) => nucleo.buscar({ ...q, pagina: Number(q.pagina) || 1 })],
   ['GET', /^\/api\/cartas\/([^/]+)\/([^/]+)$/, async ({ p }) => {
     const ficha = await nucleo.ficha(p[0], decodeURIComponent(p[1]));
@@ -43,7 +48,7 @@ const RUTAS = [
   ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
   ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
-    return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido);
+    return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido, body.sinIdioma);
   }],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
   ['POST', /^\/api\/importar\/copia$/, ({ body }) => nucleo.restaurar(body.copia)]
@@ -77,6 +82,7 @@ export const descarga = (que) => ({
     if (que === 'csv') return guardarArchivo(`mi-coleccion-${hoy()}.csv`, 'text/csv;charset=utf-8', await nucleo.csv());
     await guardarArchivo(`copia-coleccion-${hoy()}.json`, 'application/json', JSON.stringify(await nucleo.copiaCompleta()));
     localStorage.setItem('ultimaCopia', hoy());
+    localStorage.setItem('copiaHasta', new Date().toISOString());
   }
 });
 

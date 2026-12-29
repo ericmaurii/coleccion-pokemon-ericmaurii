@@ -149,10 +149,81 @@ async function verColeccion() {
 
   pintar();
   return [h('h1', {}, 'Mi colección'),
-    h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen, chips,
+    h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen,
+    avisoCopia(cartas),
+    h('p', {}, h('a', { class: 'boton', href: '#/albumes' }, '📘 Progreso por colección')), chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
     panel, rejilla];
+}
+
+// Recuerda descargar la copia cuando hay cartas nuevas que solo están en el móvil.
+let copiaPospuesta = false;
+function avisoCopia(cartas) {
+  if (!opciones.cambiarIdioma || copiaPospuesta) return null; // solo en la versión del móvil
+  const desde = localStorage.getItem('copiaHasta') || '';
+  const nuevas = cartas.filter((c) => c.fechaAlta > desde);
+  const semana = Date.now() - 7 * 86_400_000;
+  if (nuevas.length < 5 && !nuevas.some((c) => Date.parse(c.fechaAlta) < semana)) return null;
+  const { onclick } = descarga('copia');
+  const caja = h('div', { class: 'aviso-copia' },
+    h('p', {}, `${nuevas.length === 1 ? 'Hay 1 carta' : `Hay ${nuevas.length} cartas`} sin copia de seguridad.`),
+    h('div', { class: 'botones' },
+      h('button', { type: 'button', class: 'principal', onclick: intentar(async (ev) => { await onclick(ev); caja.remove(); }) }, 'Descargar copia'),
+      h('button', { type: 'button', onclick: () => { copiaPospuesta = true; caja.remove(); } }, 'Luego')));
+  return caja;
+}
+
+// ---------- Progreso por colección ----------
+const barraProgreso = (tienes, total) => h('progress', { max: total, value: tienes, 'aria-label': `${tienes} de ${total}` });
+const misColecciones = async () => Map.groupBy(await api('/api/coleccion'), (c) => c.coleccionId);
+
+async function verAlbumes() {
+  const grupos = await misColecciones();
+  const filas = await Promise.all([...grupos].map(async ([id, mias]) => {
+    const album = await api(`/api/albumes/${encodeURIComponent(id)}`).catch(() => null);
+    const tienes = new Set(mias.map((c) => c.cartaId)).size;
+    return { id, nombre: mias[0].coleccion, tienes, total: album?.cartas.length };
+  }));
+  filas.sort((a, b) => b.tienes / (b.total || 1) - a.tienes / (a.total || 1));
+  return [h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')), h('h1', {}, 'Progreso por colección'),
+    !filas.length && h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
+    ...filas.map((f) => h('a', { class: 'album', href: `#/album/${encodeURIComponent(f.id)}` },
+      h('strong', {}, f.nombre),
+      h('span', {}, f.total ? `${f.tienes} de ${f.total}` : `${f.tienes} (no se pudo cargar el total)`),
+      f.total && barraProgreso(f.tienes, f.total)))];
+}
+
+async function verAlbum(codigo) {
+  const id = decodeURIComponent(codigo);
+  const [album, grupos] = await Promise.all([api(`/api/albumes/${encodeURIComponent(id)}`), misColecciones()]);
+  const mias = new Map((grupos.get(id) || []).map((c) => [c.cartaId, c]));
+  const faltan = album.cartas.filter((c) => !mias.has(c.id));
+  const coste = h('p', { class: 'suave' });
+  const calcular = h('button', { type: 'button', onclick: intentar(async () => {
+    calcular.disabled = true;
+    let hechas = 0, suma = 0, sin = 0, siguiente = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (siguiente < faltan.length && coste.isConnected) {
+        const c = faltan[siguiente++];
+        const ficha = await api(`/api/cartas/${album.idioma}/${encodeURIComponent(c.id)}`).catch(() => null);
+        const precio = ficha?.versiones.conocidas.find((v) => v.precio)?.precio.trend;
+        if (precio == null) sin++; else suma += precio;
+        coste.textContent = `Consultando ${++hechas} de ${faltan.length}…`;
+      }
+    }));
+    coste.textContent = `Las ${faltan.length - sin} que faltan y tienen precio suman unos ${euros(suma)}.`
+      + (sin ? ` ${sin} sin precio, no cuentan.` : '') + ' Precio orientativo de Cardmarket.';
+  }) }, 'Calcular cuánto cuestan las que faltan');
+  return [h('p', {}, h('a', { href: '#/albumes' }, '← Todas las colecciones')), h('h1', {}, album.nombre),
+    h('p', {}, `Tienes ${album.cartas.length - faltan.length} de ${album.cartas.length}.`),
+    barraProgreso(album.cartas.length - faltan.length, album.cartas.length),
+    faltan.length > 0 && h('p', {}, calcular), coste,
+    h('div', { class: 'rejilla' }, album.cartas.map((c) => h(mias.has(c.id) ? 'a' : 'div',
+      { class: `carta${mias.has(c.id) ? '' : ' falta'}`, href: mias.has(c.id) ? `#/carta/${mias.get(c.id).id}` : null },
+      imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
+      h('strong', {}, c.nombre),
+      h('span', { class: 'suave' }, `${c.numero}${mias.has(c.id) ? ' · la tienes' : ' · falta'}`))))];
 }
 
 // ---------- Ficha ----------
@@ -209,14 +280,23 @@ async function verCarta(id) {
 // Se busca siempre en español; el idioma de la carta se elige al añadirla.
 const busqueda = { idioma: 'es', texto: '', coleccion: '', numero: '', pagina: 1, resultado: null };
 
-async function elegir(carta, escaneo) {
-  const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
+// Nombre en español e imagen de repuesto: muchas japonesas no tienen la suya, y se usa la de la
+// carta que se había encontrado.
+function completar(ficha, carta) {
   ficha.nombreEs ||= carta.nombreEs;
-  // Muchas japonesas no tienen imagen: se usa la de la carta que habías encontrado.
   const repuesto = carta.imagen ? carta : carta.original;
   if (!ficha.imagen && repuesto?.imagen) {
-    Object.assign(ficha, { imagen: repuesto.imagen, imagenIdioma: repuesto.imagenEnIngles ? 'en' : repuesto.idioma || 'es', imagenPrestada: true });
+    Object.assign(ficha, { imagen: repuesto.imagen, imagenIdioma: repuesto.imagenEnIngles ? 'en' : repuesto.idioma === 'ja' ? 'es' : repuesto.idioma || 'es', imagenPrestada: true });
   }
+}
+const datosExtra = (ficha) => ({
+  nombreEs: ficha.nombreEs, repuesto: ficha.imagenPrestada ? { imagen: ficha.imagen, idioma: ficha.imagenIdioma } : undefined
+});
+
+let avisarGuardada = null; // lo pone el escáner en vivo para poder deshacer
+async function elegir(carta, escaneo) {
+  const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
+  completar(ficha, carta);
   const { conocidas, otras } = ficha.versiones;
   const grupo = (titulo, lista) => lista.length > 0 && h('optgroup', { label: titulo },
     lista.map((v) => h('option', { value: v.clave }, v.etiqueta)));
@@ -243,10 +323,10 @@ async function elegir(carta, escaneo) {
     ev.preventDefault();
     guardar.disabled = true;
     try {
-      await api('/api/coleccion', { method: 'POST', body: {
-        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, nombreEs: ficha.nombreEs,
-        repuesto: ficha.imagenPrestada ? { imagen: ficha.imagen, idioma: ficha.imagenIdioma } : undefined
+      const guardada = await api('/api/coleccion', { method: 'POST', body: {
+        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, ...datosExtra(ficha)
       } });
+      avisarGuardada?.(guardada, Number(cantidad.value), titulo(ficha));
       dialogo.close();
       avisar(`Guardada: ${titulo(ficha)}`);
     } finally {
@@ -261,6 +341,8 @@ async function elegir(carta, escaneo) {
     ficha.prestada
       ? h('p', { class: 'suave' }, `TCGdex no tiene esta carta en ${opciones.idiomas[ficha.idioma].toLowerCase()}: se guarda en ese idioma con los datos en español o inglés.`)
       : ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, avisoImagen(ficha)),
+    carta.directa && h('p', { class: 'suave' }, `Japonesa ${ficha.numero}/${ficha.totalColeccion ?? '?'}: compara el número de abajo. `,
+      h('button', { type: 'button', onclick: intentar(() => elegirJaponesa(carta.original, escaneo, true)) }, 'Ver otras')),
     h('div', { class: 'campos' },
       h('label', { class: 'ancho' }, 'Idioma de tu carta', lengua),
       h('label', { class: 'ancho' }, 'Variante', version),
@@ -280,9 +362,10 @@ async function elegir(carta, escaneo) {
 }
 
 // La japonesa se elige por el dibujo o por el número impreso, sin escribir en japonés.
-async function elegirJaponesa(carta, escaneo) {
+async function elegirJaponesa(carta, escaneo, verTodas = false) {
   avisar('Buscando las versiones japonesas… (la primera vez tarda)');
-  const { cartas } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
+  const { cartas, exacta } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
+  if (exacta && !verTodas) return elegir({ ...exacta, original: carta, nombreEs: carta.nombre, directa: true }, escaneo);
   const conDatosEnEspanol = () => elegir({ ...carta, idioma: 'ja' }, escaneo);
   if (!cartas.length) return conDatosEnEspanol();
   const rejilla = h('div', { class: 'rejilla' });
@@ -384,10 +467,16 @@ async function verAnadir() {
         ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => escanearEnVivo({
           h, api, avisar, euros, imagenDeCarta, idioma: busqueda.idioma, idiomas: opciones.idiomas, estados: opciones.estados,
           aMano: (escaneo) => { escaneoPendiente = escaneo; },
+          completar, datosExtra,
           // Abre la lista de japonesas encima de la cámara y espera a que se cierre.
-          japonesa: async (carta, escaneo) => {
-            await elegirJaponesa(carta, escaneo);
-            await new Promise((ok) => dialogo.addEventListener('close', ok, { once: true }));
+          japonesa: async (carta, escaneo, alGuardar) => {
+            avisarGuardada = alGuardar;
+            try {
+              await elegirJaponesa(carta, escaneo, true);
+              await new Promise((ok) => dialogo.addEventListener('close', ok, { once: true }));
+            } finally {
+              avisarGuardada = null;
+            }
           }
         })) }, '📷 Escanear')
         : boton('📷 Hacer foto', true, 'principal'),
@@ -646,6 +735,8 @@ async function mostrar() {
     await cargarOpciones();
     if (seccion === 'anadir') contenido = await verAnadir();
     else if (seccion === 'carta') contenido = await verCarta(id);
+    else if (seccion === 'albumes') contenido = await verAlbumes();
+    else if (seccion === 'album') contenido = await verAlbum(id);
     else if (seccion === 'precios') contenido = await verPrecios();
     else if (seccion === 'copias') contenido = verCopias();
     else contenido = await verColeccion();

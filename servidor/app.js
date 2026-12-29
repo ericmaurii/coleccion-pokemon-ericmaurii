@@ -61,6 +61,12 @@ export function crearApp({ datos, pedir = crearTcgdex(), escaner: escanerPropio 
     res.json(await catalogo.japonesas(texto(req.query.id, 60)));
   });
 
+  app.get('/api/albumes/:id', async (req, res) => {
+    const album = await catalogo.album(texto(req.params.id, 60));
+    if (!album) return res.status(404).json({ error: 'No se pudo cargar esa colección.' });
+    res.json(album);
+  });
+
   app.get('/api/buscar', async (req, res) => {
     res.json(await catalogo.buscar({
       idioma: idiomaValido(req.query.idioma),

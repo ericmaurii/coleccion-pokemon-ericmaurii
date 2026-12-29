@@ -99,7 +99,7 @@ export function crearEscaner(nucleo) {
   // idioma: el que se usa si la carta no deja claro el suyo.
   // rapido: si la imagen tiene una favorita clara, no se lee el nombre ni el número. En las
   // pruebas, con esa ventaja (0,03) la imagen sola no falló nunca.
-  async function identificar(base64, marcadas, idioma, rapido = false) {
+  async function identificar(base64, marcadas, idioma, rapido = false, sinIdioma = false) {
     const [enIngles, enEspanol] = await Promise.all([nucleo.lista('en'), nucleo.lista('es')]);
     const todas = [...new Set([...enEspanol, ...enIngles].map((c) => c.id))];
     let { carta } = await pedirAlHilo('enderezar', { mapa: await abrir(base64), esquinas: marcadas });
@@ -107,7 +107,7 @@ export function crearEscaner(nucleo) {
     const { parecidos, girada } = await pedirAlHilo('comparar', { mapa: copia, ids: todas });
     if (girada) carta = girar(carta);
     // Leer el idioma es lo más lento: en vivo no se espera, llega después.
-    const lectura = probar(leerIdioma(carta));
+    const lectura = sinIdioma ? Promise.resolve(null) : probar(leerIdioma(carta));
     const leido = rapido ? null : await lectura;
     const suyo = leido || idioma;
 
@@ -133,7 +133,7 @@ export function crearEscaner(nucleo) {
     ].sort((a, b) => mejores.indexOf(a.id) - mejores.indexOf(b.id));
     return {
       escaneo: nucleo.apuntarPropuesta(metodos), aviso: null, confianza: primera,
-      idioma: suyo, idiomaDetectado: Boolean(leido), idiomaPendiente: rapido ? lectura : null, cartas: encontradas
+      idioma: suyo, idiomaDetectado: Boolean(leido), idiomaPendiente: rapido && !sinIdioma ? lectura : null, cartas: encontradas
     };
   }
 
