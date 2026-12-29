@@ -34,9 +34,15 @@ fs.writeFileSync(a('index.html'), html);
 // Librerías del escáner, servidas por la propia web.
 copiar(modulos('@techstark', 'opencv-js', 'dist', 'opencv.js'), a('vendor', 'opencv.js'));
 copiar(modulos('@huggingface', 'transformers', 'dist', 'transformers.min.js'), a('vendor', 'transformers', 'transformers.min.js'));
-for (const f of fs.readdirSync(modulos('onnxruntime-web', 'dist')).filter((n) => /^ort-wasm-simd-threaded\.asyncify\.(mjs|wasm)$/.test(n))) {
+// El motor del modelo en su versión ligera. De fábrica reserva hasta 4 GB de memoria y el iPhone
+// se niega («Out of memory»): se le deja un tope de 512 MB, de sobra para este modelo.
+for (const f of ['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs']) {
   copiar(modulos('onnxruntime-web', 'dist', f), a('vendor', 'ort', f));
 }
+const motor = a('vendor', 'ort', 'ort-wasm-simd-threaded.mjs');
+const codigo = fs.readFileSync(motor, 'utf8');
+if (!codigo.includes('maximum:65536')) throw new Error('El motor ha cambiado: revisa el tope de memoria.');
+fs.writeFileSync(motor, codigo.replaceAll('maximum:65536', 'maximum:8192'));
 for (const f of ['tesseract.min.js', 'worker.min.js']) copiar(modulos('tesseract.js', 'dist', f), a('vendor', 'tesseract', f));
 for (const f of fs.readdirSync(modulos('tesseract.js-core')).filter((n) => /lstm.*\.(js|wasm)$/.test(n))) {
   copiar(modulos('tesseract.js-core', f), a('vendor', 'tesseract-core', f));

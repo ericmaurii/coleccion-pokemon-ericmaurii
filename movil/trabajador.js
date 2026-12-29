@@ -14,7 +14,9 @@ function preparar() {
     env.allowRemoteModels = false;
     env.allowLocalModels = true;
     env.localModelPath = `${base}modelo/`;
-    env.backends.onnx.wasm.wasmPaths = `${base}vendor/ort/`;
+    env.backends.onnx.wasm.wasmPaths = {
+      mjs: `${base}vendor/ort/ort-wasm-simd-threaded.mjs`, wasm: `${base}vendor/ort/ort-wasm-simd-threaded.wasm`
+    };
     env.backends.onnx.wasm.numThreads = 1;
     const opencv = await new Promise((ok) => {
       if (cv instanceof Promise) cv.then((m) => ok({ m }));
@@ -35,30 +37,36 @@ function pixeles(mapa, maximo) {
   return { data: ctx.getImageData(0, 0, ancho, alto).data, ancho, alto, canales: 4 };
 }
 
-async function huellaDe({ huella, red, Tensor }, lienzo, girada) {
+// zona: si se da (fracciones de la carta), solo se mira esa parte.
+async function huellaDe({ huella, red, Tensor }, lienzo, girada, zona) {
   const { LADO, entradaDelModelo, comprimir } = huella;
   const ctx = new OffscreenCanvas(LADO, LADO).getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   if (girada) { ctx.translate(LADO, LADO); ctx.rotate(Math.PI); }
-  ctx.drawImage(lienzo, 0, 0, LADO, LADO);
+  const { x, y, ancho, alto } = zona || { x: 0, y: 0, ancho: 1, alto: 1 };
+  ctx.drawImage(lienzo, x * lienzo.width, y * lienzo.height, ancho * lienzo.width, alto * lienzo.height, 0, 0, LADO, LADO);
   const datos = entradaDelModelo(ctx.getImageData(0, 0, LADO, LADO).data, 4);
   const { last_hidden_state: salida } = await red({ pixel_values: new Tensor('float32', datos, [1, 3, LADO, LADO]) });
   return comprimir(salida.data);
 }
 
-let indice;
-async function cargarIndice(dimensiones) {
-  if (!indice) {
-    const [ids, bytes] = await Promise.all([
-      fetch(`${base}indice/ids.json`).then((r) => r.json()),
-      fetch(`${base}indice/huellas.bin`).then((r) => r.arrayBuffer())
-    ]);
-    const vectores = new Int8Array(bytes);
-    if (vectores.length !== ids.length * dimensiones) throw new Error('El índice de imágenes está incompleto.');
-    indice = new Map(ids.map((id, i) => [id, vectores.subarray(i * dimensiones, (i + 1) * dimensiones)]));
+const indices = new Map();
+function cargarIndice(dimensiones, fichero = 'huellas', nombres = 'ids') {
+  if (!indices.has(fichero)) {
+    indices.set(fichero, (async () => {
+      const [ids, bytes] = await Promise.all([
+        fetch(`${base}indice/${nombres}.json`).then((r) => r.json()),
+        fetch(`${base}indice/${fichero}.bin`).then((r) => r.arrayBuffer())
+      ]);
+      const vectores = new Int8Array(bytes);
+      if (vectores.length !== ids.length * dimensiones) throw new Error('El índice de imágenes está incompleto.');
+      return new Map(ids.map((id, i) => [id, vectores.subarray(i * dimensiones, (i + 1) * dimensiones)]));
+    })().catch((error) => { indices.delete(fichero); throw error; }));
   }
-  return indice;
+  return indices.get(fichero);
 }
+// El índice de los dibujos: sirve para cartas en otro idioma, donde cambia toda la letra.
+const cargarArte = (dimensiones) => cargarIndice(dimensiones, 'arte', 'arte-ids');
 
 const tareas = {
   async esquinas({ mapa }) {
@@ -69,6 +77,7 @@ const tareas = {
   async preparar() {
     const m = await preparar();
     await cargarIndice(m.huella.DIMENSIONES);
+    await cargarArte(m.huella.DIMENSIONES);
     await huellaDe(m, new OffscreenCanvas(m.recorte.ANCHO, m.recorte.ALTO).transferToImageBitmap(), false).catch(() => {});
     return {};
   },
@@ -83,7 +92,7 @@ const tareas = {
   // Cuánto se parece la carta enderezada a cada candidata.
   async comparar({ mapa, ids }) {
     const m = await preparar();
-    const huellas = await cargarIndice(m.huella.DIMENSIONES);
+    const [huellas, artes] = await Promise.all([cargarIndice(m.huella.DIMENSIONES), cargarArte(m.huella.DIMENSIONES)]);
     const comparar = async (girada) => {
       const vista = await huellaDe(m, mapa, girada);
       return ids.filter((id) => huellas.has(id)).map((id) => [id, m.huella.parecido(vista, huellas.get(id))]);
@@ -96,6 +105,8 @@ const tareas = {
       const girados = await comparar(true);
       if (mejor(girados) > mejor(parecidos)) [parecidos, girada] = [girados, true];
     }
+    const dibujo = await huellaDe(m, mapa, girada, m.huella.ARTE);
+    parecidos = parecidos.map(([id, p]) => [id, artes.has(id) ? m.huella.combinar(p, m.huella.parecido(dibujo, artes.get(id))) : p]);
     return { parecidos, girada };
   }
 };

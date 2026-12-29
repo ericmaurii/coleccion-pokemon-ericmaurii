@@ -2,10 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { DIMENSIONES, LADO, entradaDelModelo, comprimir, parecido } from '../../comun/huella.js';
+import { DIMENSIONES, LADO, ARTE, entradaDelModelo, comprimir, parecido } from '../../comun/huella.js';
 
 
-export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
+// soloArte: huellas de la ventana del dibujo, en ficheros aparte.
+export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra, soloArte = false }) {
+  const FICHERO = soloArte ? 'arte' : 'huellas';
+  const IDS = soloArte ? 'arte-ids.json' : 'ids.json';
   let modelo;
   function cargarModelo() {
     modelo ??= (async () => {
@@ -18,7 +21,12 @@ export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
 
   async function calcular(imagen) {
     const { red, Tensor } = await cargarModelo();
-    const rgb = await sharp(imagen).flatten({ background: '#808080' }).resize(LADO, LADO, { fit: 'fill' })
+    let base = sharp(imagen).flatten({ background: '#808080' });
+    if (soloArte) {
+      const { width, height } = await sharp(imagen).metadata();
+      base = base.extract({ left: Math.round(ARTE.x * width), top: Math.round(ARTE.y * height), width: Math.round(ARTE.ancho * width), height: Math.round(ARTE.alto * height) });
+    }
+    const rgb = await base.resize(LADO, LADO, { fit: 'fill' })
       .removeAlpha().toColourspace('srgb').raw().toBuffer();
     const datos = entradaDelModelo(rgb, 3);
     const { last_hidden_state: salida } = await red({ pixel_values: new Tensor('float32', datos, [1, 3, LADO, LADO]) });
@@ -28,8 +36,8 @@ export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
   // El índice viene con la app; las cartas nuevas se añaden en la carpeta de datos.
   const leer = (carpeta) => {
     try {
-      const ids = JSON.parse(fs.readFileSync(path.join(carpeta, 'ids.json'), 'utf8'));
-      const bytes = fs.readFileSync(path.join(carpeta, 'huellas.bin'));
+      const ids = JSON.parse(fs.readFileSync(path.join(carpeta, IDS), 'utf8'));
+      const bytes = fs.readFileSync(path.join(carpeta, `${FICHERO}.bin`));
       const vectores = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length);
       return vectores.length === ids.length * DIMENSIONES ? { ids, vectores } : { ids: [], vectores: new Int8Array() };
     } catch {
@@ -58,8 +66,8 @@ export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
     const trozos = [Buffer.from(previo.vectores.buffer, previo.vectores.byteOffset, previo.vectores.length)];
     const guardar = () => {
       fs.mkdirSync(destino, { recursive: true });
-      fs.writeFileSync(path.join(destino, 'huellas.bin'), Buffer.concat(trozos));
-      fs.writeFileSync(path.join(destino, 'ids.json'), JSON.stringify(ids));
+      fs.writeFileSync(path.join(destino, `${FICHERO}.bin`), Buffer.concat(trozos));
+      fs.writeFileSync(path.join(destino, IDS), JSON.stringify(ids));
     };
     let hechas = 0;
     for (let i = 0; i < faltan.length; i += 16) {

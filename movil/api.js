@@ -43,7 +43,6 @@ const RUTAS = [
   ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
   ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
-    localStorage.setItem('escaneado', '1');
     return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido);
   }],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
@@ -92,8 +91,6 @@ export const textoCopias = () => {
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
 export function alArrancar() {
   navigator.storage?.persist?.();
-  // Quien ya ha escaneado alguna vez lo encuentra preparado al abrir la app.
-  if (localStorage.getItem('escaneado')) escaner.calentar();
   nucleo.actualizar();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) nucleo.actualizar(); });
   if ('serviceWorker' in navigator) {

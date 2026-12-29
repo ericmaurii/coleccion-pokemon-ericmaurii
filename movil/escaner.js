@@ -81,9 +81,16 @@ export function crearEscaner(nucleo) {
   const probar = (tarea) => tarea.catch((error) => { console.error('No se pudo leer el texto:', error); return null; });
 
   // Se llama al abrir «Añadir»: así el primer escaneo no tiene que esperar a descargarlo todo.
+  // Una cosa detrás de otra, y sin el lector de texto: cargarlo todo a la vez dejaba al iPhone
+  // sin memoria. El lector se carga la primera vez que se usa.
   function calentar() {
-    for (const tarea of [pedirAlHilo('preparar', {}), cargarLector(), nucleo.lista('es'), nucleo.lista('en'),
-      nucleo.colecciones('es'), nucleo.colecciones('en')]) tarea.catch(() => {});
+    (async () => {
+      await pedirAlHilo('preparar', {});
+      for (const idioma of ['es', 'en']) {
+        await nucleo.lista(idioma);
+        await nucleo.colecciones(idioma);
+      }
+    })().catch(() => {});
     return {};
   }
 

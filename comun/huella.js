@@ -1,6 +1,8 @@
 // Cuentas de la huella de una imagen, iguales en el PC, el móvil y al preparar el índice.
 export const DIMENSIONES = 384;
 export const LADO = 224;
+// La ventana del dibujo (fracciones de la carta): es igual en todos los idiomas.
+export const ARTE = { x: 0.08, y: 0.115, ancho: 0.84, alto: 0.365 };
 const MEDIA = [0.485, 0.456, 0.406];
 const DESVIACION = [0.229, 0.224, 0.225];
 
@@ -24,3 +26,6 @@ export function parecido(a, b) {
   for (let i = 0; i < DIMENSIONES; i++) { punto += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
   return punto / (Math.sqrt(na * nb) || 1);
 }
+
+// La nota de una carta: a medias entre la carta entera y solo el dibujo.
+export const combinar = (entera, dibujo) => (entera + dibujo) / 2;
