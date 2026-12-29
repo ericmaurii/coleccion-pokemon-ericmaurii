@@ -3,6 +3,8 @@ import { IDIOMAS, ESTADOS, hoy } from '../comun/utiles.js';
 import { abrirAlmacen } from './almacen.js';
 import { crearNucleo } from './nucleo.js';
 import { crearEscaner } from './escaner.js';
+import { clave, ventasDe } from '../fuente.js';
+import { cargarCambio, hayDolar, deDolares } from '../moneda.js';
 
 async function pedir(ruta) {
   let respuesta;
@@ -16,13 +18,22 @@ async function pedir(ruta) {
   throw new Error(`TCGdex respondió con un error (${respuesta.status}). Prueba dentro de un rato.`);
 }
 
-const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir });
+// Precio de una gradeada en euros, según las ventas que da la fuente.
+async function buscarGradeada(cartaId, empresa, nota) {
+  if (!clave()) return undefined;
+  await cargarCambio();
+  if (!hayDolar()) return undefined;
+  const fila = (await ventasDe(cartaId)).find((f) => f.empresa === empresa && f.nota === nota);
+  return fila ? deDolares(fila.precio) : null;
+}
+const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir, buscarGradeada });
 const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
   ['GET', /^\/api\/vistos$/, () => nucleo.vistos()],
   ['PUT', /^\/api\/vistos$/, ({ body }) => nucleo.anotarVisto(body)],
+  ['POST', /^\/api\/gradeadas\/actualizar$/, () => { nucleo.actualizarGradeadas(true); return {}; }],
   ['GET', /^\/api\/gradeadas$/, () => nucleo.gradeadas()],
   ['DELETE', /^\/api\/gradeadas\/(\d+)$/, ({ p }) => nucleo.borrarGradeada(Number(p[0]))],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],

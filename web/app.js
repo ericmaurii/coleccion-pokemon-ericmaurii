@@ -266,7 +266,7 @@ async function verCarta(id) {
     ['Estado', nombreEstado(c.estado)], ['Añadida', new Date(c.fechaAlta).toLocaleDateString('es-ES')]
   ];
   const historial = await api(`/api/coleccion/${id}/precios`);
-  const gradeo = opciones.mercado && camposGradeo({ h, previo: c.gradeo, traerPsa: c.idioma !== 'ja' && verMercado.ventasPsa(c.cartaId) });
+  const gradeo = opciones.mercado && camposGradeo({ h, previo: c.gradeo });
   const pagado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', value: c.pagado ?? '' });
   const notas = opciones.mercado && h('textarea', { rows: 2, maxlength: 300 }, c.notas || '');
   const soloUna = opciones.mercado && !c.gradeo && c.cantidad > 1 && h('input', { type: 'checkbox', checked: true });
@@ -284,8 +284,8 @@ async function verCarta(id) {
         ganancia != null && h('p', { class: 'veredicto' }, `Pagaste ${euros(c.pagado)}: ${ganancia >= 0 ? 'ganas' : 'pierdes'} ${euros(Math.abs(ganancia))} por copia.`),
         c.gradeo && h('p', { class: 'suave' }, [
           `Gradeada ${etiquetaGradeo(c.gradeo)}.`,
-          c.precio == null ? 'Sin valor como gradeada: anótalo abajo.'
-            : c.gradeo.origen === 'psa' ? `Valor de ventas PSA del ${fechaCorta(c.precioFecha)}.` : `Valor anotado por ti el ${fechaCorta(c.precioFecha)}.`,
+          c.precio == null ? (c.idioma === 'ja' ? 'Sin precio: la fuente gratuita no tiene gradeadas japonesas.' : 'Sin precio: la fuente no tiene ventas de esa empresa y nota.')
+            : c.gradeo.origen === 'psa' ? `Valor de ventas en eBay (PokemonPriceTracker) del ${fechaCorta(c.precioFecha)}.` : `Valor anotado por ti el ${fechaCorta(c.precioFecha)}.`,
           c.precioSinGradear != null && `Sin gradear valdría unos ${euros(c.precioSinGradear)}.`
         ].filter(Boolean).join(' ')),
         !c.gradeo && h('p', { class: 'suave' }, [
@@ -357,7 +357,7 @@ async function elegir(carta, escaneo) {
   const estado = selector('NM', opciones.estados.map(([v, n, d]) => [v, `${n}: ${d}`]));
   const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1 });
   const guardar = h('button', { class: 'principal' }, 'Guardar en mi colección');
-  const gradeo = opciones.mercado && camposGradeo({ h, traerPsa: ficha.idioma !== 'ja' && verMercado.ventasPsa(ficha.id) });
+  const gradeo = opciones.mercado && camposGradeo({ h });
   const pagado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal' });
   const tengo = yaTengo(await api('/api/coleccion'), ficha);
   const lengua = selector(ficha.idioma, Object.entries(opciones.idiomas), { onchange: intentar(async () => {

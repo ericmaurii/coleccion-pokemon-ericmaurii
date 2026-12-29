@@ -11,7 +11,7 @@ export class ErrorDatos extends Error {}
 const exigir = (condicion, mensaje) => { if (!condicion) throw new ErrorDatos(mensaje); };
 const cantidadValida = (n) => { exigir(Number.isInteger(n) && n >= 1 && n <= 9999, 'La cantidad debe estar entre 1 y 9999.'); return n; };
 
-export function crearNucleo({ almacen, pedir }) {
+export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undefined }) {
   // Los cambios se hacen de uno en uno para que dos toques seguidos no se pisen.
   let cola = Promise.resolve();
   const enOrden = (funcion) => {
@@ -108,6 +108,30 @@ export function crearNucleo({ almacen, pedir }) {
     await almacen.poner('meta', 'valor', valor);
   }
 
+  // Pone a una gradeada el precio de la fuente. buscarGradeada da euros, null si la fuente no tiene
+  // esa empresa y nota, o undefined si no se puede consultar (sin clave). Lo que falle se deja como está.
+  async function valorarGradeada(id) {
+    const e = await almacen.leer('entradas', id);
+    if (!e?.gradeo || e.idioma === 'ja') return;
+    const euros = await buscarGradeada(e.cartaId, e.gradeo.empresa, e.gradeo.nota);
+    if (euros === undefined) return;
+    await enOrden(async () => {
+      const actual = await almacen.leer('entradas', id);
+      if (!actual || claveGradeo(actual.gradeo) !== claveGradeo(e.gradeo)) return;
+      const gradeo = { ...actual.gradeo, consultado: new Date().toISOString() };
+      if (euros > 0) Object.assign(gradeo, { valor: euros, origen: 'psa', dia: hoy() });
+      await almacen.poner('entradas', id, { ...actual, gradeo });
+      await anotarValor();
+    });
+  }
+  async function actualizarGradeadas(todas = false) {
+    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
+    for (const e of await almacen.todos('entradas')) {
+      if (!e.gradeo || (!todas && e.gradeo.consultado >= limite)) continue;
+      try { await valorarGradeada(e.id); } catch (error) { if (!error.sinDato) return; } // sin conexión o sin consultas: otro día
+    }
+  }
+
   const estadoPrecios = { enCurso: false, hechas: 0, total: 0, fallos: 0 };
   let tarea = null;
   async function recorrer(todas) {
@@ -152,6 +176,7 @@ export function crearNucleo({ almacen, pedir }) {
     if (!tarea) {
       estadoPrecios.enCurso = true;
       tarea = recorrer(todas)
+        .then(() => actualizarGradeadas(todas))
         .catch((error) => console.error('No se pudieron actualizar los precios:', error))
         .finally(() => { estadoPrecios.enCurso = false; tarea = null; });
     }
@@ -247,6 +272,7 @@ export function crearNucleo({ almacen, pedir }) {
       ? { imagen: repuesto.imagen, imagenIdioma: repuesto.idioma } : {};
     const id = await enOrden(() => guardarEntrada({ ...ficha, ...prestada, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad, { extras }));
     if (Number.isInteger(escaneo)) await confirmarEscaneo(escaneo, ficha.id);
+    await valorarGradeada(id).catch(() => {});
     return ver(id);
   }
 
@@ -264,7 +290,7 @@ export function crearNucleo({ almacen, pedir }) {
     }
   }
 
-  const cambiar = (id, { estado, cantidad, idioma, gradeo, pagado, notas, soloUna }) => enOrden(async () => {
+  const guardarCambios = (id, { estado, cantidad, idioma, gradeo, pagado, notas, soloUna }) => enOrden(async () => {
     exigir(CODIGOS.includes(estado), 'Estado no válido.');
     cantidadValida(cantidad);
     const extras = limpiarExtras({ gradeo, pagado, notas });
@@ -304,6 +330,14 @@ export function crearNucleo({ almacen, pedir }) {
     await anotarValor();
     return ver(gemela?.id ?? id);
   });
+
+  // La consulta del precio va fuera de la cola: tarda y no debe bloquear otros cambios.
+  async function cambiar(id, datos) {
+    const guardada = await guardarCambios(id, datos);
+    if (!datos.gradeo) return guardada;
+    await valorarGradeada(guardada.id).catch(() => {});
+    return ver(guardada.id);
+  }
 
   const borrar = (id) => enOrden(async () => {
     exigir(await almacen.leer('entradas', id), 'Esa carta ya no está en tu colección.');
@@ -429,6 +463,6 @@ export function crearNucleo({ almacen, pedir }) {
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, gradeadas, borrarGradeada, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }
