@@ -8,6 +8,7 @@ import { crearTcgdex, ErrorTcgdex } from './tcgdex.js';
 import { crearCatalogo, IDIOMAS } from './catalogo.js';
 import { crearColeccion, ESTADOS } from './coleccion.js';
 import { crearImagenes } from './imagenes.js';
+import { crearPrecios } from './precios.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 
@@ -25,7 +26,8 @@ const cantidadValida = (valor) => {
 export function crearApp({ datos, pedir = crearTcgdex() }) {
   const bd = abrirBaseDeDatos(datos);
   const catalogo = crearCatalogo({ bd, pedir, carpeta: datos });
-  const coleccion = crearColeccion(bd);
+  const precios = crearPrecios({ bd, pedir });
+  const coleccion = crearColeccion(bd, precios);
   const imagen = crearImagenes(datos);
   const app = express();
   app.disable('x-powered-by');
@@ -66,6 +68,23 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
   });
 
   app.get('/api/coleccion', (req, res) => res.json(coleccion.listar()));
+
+  app.get('/api/precios', (req, res) => res.json(precios.resumen()));
+
+  app.post('/api/precios/actualizar', (req, res) => {
+    precios.actualizar({ todas: true });
+    res.status(202).json(precios.resumen());
+  });
+
+  app.put('/api/precios/ajustes', (req, res) => {
+    const { dias } = req.body || {};
+    exigir(Number.isInteger(dias) && dias >= 1 && dias <= 90, 'Los días deben estar entre 1 y 90.');
+    precios.cambiarDias(dias);
+    precios.actualizar();
+    res.json(precios.resumen());
+  });
+
+  app.get('/api/coleccion/:id/precios', (req, res) => res.json(precios.historialDe(idValido(req.params.id))));
 
   app.get('/api/coleccion/:id', (req, res) => {
     const carta = coleccion.ver(idValido(req.params.id));
@@ -120,5 +139,6 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
   });
 
   app.locals.bd = bd;
+  app.locals.precios = precios;
   return app;
 }

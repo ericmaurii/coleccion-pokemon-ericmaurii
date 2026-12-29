@@ -30,6 +30,17 @@ const MIGRACIONES = [`
     fecha_alta TEXT NOT NULL,
     UNIQUE (version_id, estado)
   );
+`, `
+  ALTER TABLE versiones ADD COLUMN precio_consultado TEXT;
+  -- Un registro por versión y día de consulta; trend vacío significa "sin precio".
+  -- fecha_precio es la fecha que da Cardmarket.
+  CREATE TABLE precios (
+    version_id INTEGER NOT NULL REFERENCES versiones (id), dia TEXT NOT NULL, fecha_precio TEXT,
+    trend REAL, low REAL, avg30 REAL, compartido INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (version_id, dia)
+  );
+  CREATE TABLE valor_total (dia TEXT PRIMARY KEY, total REAL NOT NULL, con_precio INTEGER NOT NULL, sin_precio INTEGER NOT NULL);
+  CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 `];
 
 export function abrirBaseDeDatos(carpeta) {

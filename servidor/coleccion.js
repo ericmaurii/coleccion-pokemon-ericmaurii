@@ -17,20 +17,24 @@ const CONSULTA = `
     v.tipo, v.primera_edicion AS primeraEdicion, v.extra,
     c.id AS cartaId, c.idioma, c.nombre, c.numero, c.coleccion_id AS coleccionId, c.coleccion,
     c.coleccion_fecha AS coleccionFecha, c.rareza, c.categoria, c.tipos,
-    c.imagen IS NOT NULL AS tieneImagen, c.imagen_idioma AS imagenIdioma
+    c.imagen IS NOT NULL AS tieneImagen, c.imagen_idioma AS imagenIdioma,
+    p.trend AS precio, p.fecha_precio AS precioFecha, p.dia AS precioConsultado, p.low AS precioDesde, p.avg30 AS precioMedia30,
+    p.compartido AS precioCompartido
   FROM mi_coleccion m
   JOIN versiones v ON v.id = m.version_id
-  JOIN cartas c ON c.id = v.carta_id AND c.idioma = v.idioma`;
+  JOIN cartas c ON c.id = v.carta_id AND c.idioma = v.idioma
+  LEFT JOIN precios p ON p.version_id = v.id
+    AND p.dia = (SELECT max(dia) FROM precios WHERE version_id = v.id)`;
 
 function entrada(fila) {
   const primeraEdicion = Boolean(fila.primeraEdicion);
   return {
-    ...fila, primeraEdicion, tipos: JSON.parse(fila.tipos), tieneImagen: Boolean(fila.tieneImagen),
+    ...fila, primeraEdicion, precioCompartido: Boolean(fila.precioCompartido), tipos: JSON.parse(fila.tipos), tieneImagen: Boolean(fila.tieneImagen),
     version: etiquetaVersion({ ...fila, primeraEdicion })
   };
 }
 
-export function crearColeccion(bd) {
+export function crearColeccion(bd, precios) {
   const listar = () => bd.prepare(`${CONSULTA} ORDER BY m.fecha_alta DESC, m.id DESC`).all().map(entrada);
   const ver = (id) => {
     const fila = bd.prepare(`${CONSULTA} WHERE m.id = ?`).get(id);
@@ -62,7 +66,10 @@ export function crearColeccion(bd) {
         DO UPDATE SET cardmarket_id = coalesce(excluded.cardmarket_id, cardmarket_id)
       RETURNING id`)
       .get(ficha.id, ficha.idioma, version.tipo, version.primeraEdicion ? 1 : 0, version.extra, version.cardmarketId);
-    return ver(sumar(versionId, estado, cantidad, new Date().toISOString()));
+    const id = sumar(versionId, estado, cantidad, new Date().toISOString());
+    precios.guardar(versionId, version.precio);
+    precios.anotarValor();
+    return ver(id);
   });
 
   // Cambiar el estado puede juntar dos filas de la misma carta: se suman.
@@ -73,13 +80,20 @@ export function crearColeccion(bd) {
       .get(actual.version_id, estado, id);
     if (gemela) {
       bd.prepare('DELETE FROM mi_coleccion WHERE id = ?').run(id);
-      return ver(sumar(actual.version_id, estado, cantidad, actual.fecha_alta));
+      const destino = sumar(actual.version_id, estado, cantidad, actual.fecha_alta);
+      precios.anotarValor();
+      return ver(destino);
     }
     bd.prepare('UPDATE mi_coleccion SET estado = ?, cantidad = ? WHERE id = ?').run(estado, cantidad, id);
+    precios.anotarValor();
     return ver(id);
   });
 
-  const borrar = (id) => bd.prepare('DELETE FROM mi_coleccion WHERE id = ?').run(id).changes > 0;
+  const borrar = (id) => transaccion(bd, () => {
+    const borrada = bd.prepare('DELETE FROM mi_coleccion WHERE id = ?').run(id).changes > 0;
+    if (borrada) precios.anotarValor();
+    return borrada;
+  });
   const imagenDe = (idioma, cartaId) =>
     bd.prepare('SELECT imagen FROM cartas WHERE id = ? AND idioma = ?').get(cartaId, idioma)?.imagen;
 

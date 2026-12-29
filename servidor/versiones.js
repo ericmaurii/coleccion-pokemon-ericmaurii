@@ -13,6 +13,24 @@ const DETALLES = {
 };
 const detalle = (codigo) => DETALLES[codigo] || codigo.replaceAll('-', ' ');
 
+// Cardmarket da dos juegos de cifras por producto: las normales y las "-holo" (la versión
+// brillante). Un 0 o un hueco significan que no hay dato: nunca es un precio de 0 €.
+function precioDe(tipo, cm, todas = []) {
+  if (!cm) return null;
+  const mismoProducto = todas.filter((d) => d.pricing?.cardmarket?.idProduct === cm.idProduct);
+  const comparte = (quien) => mismoProducto.some((d) => TIPOS[d.type] === quien);
+  const valor = (n) => (typeof n === 'number' && n > 0 ? n : null);
+  const cifras = (sufijo) => valor(cm[`trend${sufijo}`]) && {
+    trend: cm[`trend${sufijo}`], low: valor(cm[`low${sufijo}`]), avg30: valor(cm[`avg30${sufijo}`]),
+    dia: String(cm.updated || '').slice(0, 10) || null,
+    // Otra versión con el mismo producto y las mismas cifras: Cardmarket no las distingue.
+    compartido: mismoProducto.filter((d) => TIPOS[d.type] === tipo).length > 1
+  };
+  if (tipo === 'reverse') return cifras('-holo') || (!comparte('normal') && !comparte('holo') ? cifras('') : null) || null;
+  if (tipo === 'holo' && comparte('normal')) return cifras('-holo') || null;
+  return cifras('') || null;
+}
+
 export const claveVersion = (v) => [v.tipo, v.primeraEdicion ? 1 : 0, v.extra].join('|');
 
 export function etiquetaVersion(v) {
@@ -20,7 +38,7 @@ export function etiquetaVersion(v) {
 }
 
 function version(tipo, primeraEdicion = false, extra = '', cardmarketId = null) {
-  const v = { tipo, primeraEdicion, extra, cardmarketId };
+  const v = { tipo, primeraEdicion, extra, cardmarketId, precio: null };
   return { ...v, clave: claveVersion(v), etiqueta: etiquetaVersion(v) };
 }
 
@@ -36,7 +54,9 @@ export function versionesDe(carta) {
     const sellos = d.stamp || [];
     const extra = [d.subtype, ...sellos.filter((s) => s !== '1st-edition'), d.foil, d.size === 'jumbo' && d.size]
       .filter(Boolean).map(detalle).join(' · ');
-    apuntar(version(tipo, sellos.includes('1st-edition'), extra, d.thirdParty?.cardmarket ?? null));
+    const v = version(tipo, sellos.includes('1st-edition'), extra, d.thirdParty?.cardmarket ?? null);
+    v.precio = precioDe(tipo, d.pricing?.cardmarket, carta.variants_detailed);
+    apuntar(v);
   }
 
   if (!conocidas.size) {
@@ -45,6 +65,17 @@ export function versionesDe(carta) {
       if (!tiene[tipo]) continue;
       apuntar(version(tipo));
       if (tiene.firstEdition && tipo !== 'reverse') apuntar(version(tipo, true));
+    }
+  }
+
+  // Algunas cartas solo traen un precio general, sin separar por versión: se usa ese.
+  const general = carta.pricing?.cardmarket;
+  if (general && !(carta.variants_detailed || []).some((d) => d.pricing?.cardmarket)) {
+    const listado = [...conocidas.values()];
+    for (const v of listado) {
+      if (!v.extra && !v.primeraEdicion) {
+        v.precio = precioDe(v.tipo, general, listado.map((x) => ({ type: x.tipo, pricing: { cardmarket: general } })));
+      }
     }
   }
 

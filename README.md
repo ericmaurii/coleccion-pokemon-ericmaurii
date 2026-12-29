@@ -22,6 +22,12 @@ Se abre una ventana negra con las direcciones y la app en el navegador. **No cie
 
 Si no carga: comprueba que la wifi de Windows está como **red privada** (Configuración → Red e Internet → Wi-Fi → propiedades de tu red), que no usas la wifi de invitados y que permitiste Node.js en el firewall.
 
+## Precios
+
+Vienen de Cardmarket a través de TCGdex, en euros, y son **orientativos**: no distinguen el idioma ni el estado de tu carta. Si no hay dato verás «sin precio» y esa carta no suma en el total.
+
+Se actualizan solos cada 7 días (puedes cambiarlo en la pestaña **Precios**, donde también está «Actualizar precios ahora»). Si el PC estaba apagado, se pone al día al arrancar. La gráfica empieza el día en que añades cada carta: no hay precios anteriores.
+
 ## Tus datos
 
 Todo lo tuyo está en la carpeta **`datos`**, junto a la app (la base de datos es `datos\coleccion.db`). No se sube a GitHub.
@@ -33,7 +39,7 @@ La app no tiene contraseña: cualquiera conectado a tu wifi que sepa la direcci�
 ## Estado
 
 - [x] Fase 1: base de datos, alta manual, colección con buscador y filtros.
-- [ ] Fase 2: precios, historial y actualización automática.
+- [x] Fase 2: precios, historial y actualización automática.
 - [ ] Fase 3: escaneo por foto.
 - [ ] Fase 4: copias de seguridad y pulido visual.
 

@@ -26,5 +26,6 @@ app.listen(puerto, '0.0.0.0', (error) => {
     if (red.family === 'IPv4' && !red.internal) console.log(`  En el móvil:  http://${red.address}:${puerto}`);
   }
   console.log('');
+  app.locals.precios.programar();
   if (process.env.ABRIR && process.platform === 'win32') exec(`start "" http://localhost:${puerto}`);
 });

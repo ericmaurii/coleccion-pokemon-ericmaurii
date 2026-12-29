@@ -16,7 +16,7 @@ App personal de colección de cartas. Node 24 + Express + `node:sqlite`; web sin
 
 ## Lo aprendido de TCGdex
 - Precio: usar `trend`; `null` o `0` es «sin precio», nunca 0 €. Mostrar la fecha (`updated`) y que es orientativo: no distingue idioma ni estado, ni siempre primera edición.
-- Precios por versión en `variants_detailed[].pricing.cardmarket`. Los campos `-holo` parecen ser la versión reverse (por comprobar a mano).
+- Precios por versión en `variants_detailed[].pricing.cardmarket`; reglas de los campos `-holo` en `precioDe` (`servidor/versiones.js`). Falta que él compare un par de reverse con la web de Cardmarket.
 - Versiones: se leen de la respuesta en inglés (códigos fijos; en español vienen traducidos).
 - La búsqueda de la API distingue tildes: se busca sobre la lista descargada.
 - Muchas colecciones antiguas no tienen imagen en español: se usa la inglesa y se avisa.

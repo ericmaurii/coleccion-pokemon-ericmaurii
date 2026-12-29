@@ -104,3 +104,24 @@ test('versiones: con sello y sin datos detallados', () => {
   const sin = versionesDe({ variants: { holo: true, firstEdition: true } });
   assert.deepEqual(sin.conocidas.map((v) => v.etiqueta), ['Holo', 'Holo · Primera edición']);
 });
+
+test('precios: reverse usa la cifra brillante, 0 es sin precio y se guarda el historial', async () => {
+  const cm = (extra) => ({ idProduct: 1, updated: '2026-01-10T00:00:00Z', trend: 1, 'trend-holo': 3, ...extra });
+  const v = (lista) => versionesDe({ variants_detailed: lista.map(([type, c]) => ({ type, pricing: { cardmarket: c } })) }).conocidas;
+  assert.deepEqual(v([['normal', cm()], ['reverse', cm()]]).map((x) => x.precio.trend), [1, 3]);
+  assert.deepEqual(v([['holo', cm()], ['reverse', cm()]]).map((x) => x.precio.trend), [1, 3]);
+  assert.equal(v([['holo', cm({ trend: 0 })]])[0].precio, null);
+  assert.equal(v([['normal', cm()], ['reverse', cm({ 'trend-holo': null })]])[1].precio, null);
+
+  respuestas['/en/cards/sv03.5-025'].variants_detailed[0].pricing = { cardmarket: cm() };
+  respuestas['/en/cards/sv03.5-025'].variants_detailed[1].pricing = { cardmarket: cm() };
+  const guardada = (await pedir('/api/coleccion', 'POST', alta)).datos;
+  assert.equal(guardada.precio, 3);
+  respuestas['/en/cards/sv03.5-025'].variants_detailed[1].pricing = { cardmarket: cm({ 'trend-holo': 4, updated: '2026-02-10T00:00:00Z' }) };
+  app.locals.bd.exec("UPDATE precios SET dia = '2026-01-10'");
+  await app.locals.precios.actualizar({ todas: true });
+  assert.deepEqual((await pedir(`/api/coleccion/${guardada.id}/precios`)).datos.map((p) => p.trend), [3, 4]);
+  const resumen = (await pedir('/api/precios')).datos;
+  assert.equal(resumen.historial.at(-1).total, 8);
+  assert.equal((await pedir('/api/precios/ajustes', 'PUT', { dias: 0 })).estado, 400);
+});

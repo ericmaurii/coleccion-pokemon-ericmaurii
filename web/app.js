@@ -58,8 +58,13 @@ function imagenDeCarta(url, nombre, clase = '') {
 const imagenPropia = (c, calidad) =>
   c.tieneImagen ? `/imagenes/${c.idioma}/${encodeURIComponent(c.cartaId)}/${calidad}` : null;
 
+const euros = (n) => (n == null ? 'sin precio' : n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }));
+const fechaCorta = (f) => new Date(f.length === 10 ? `${f}T12:00:00` : f).toLocaleDateString('es-ES');
+const AVISO_PRECIO = 'Precio orientativo de Cardmarket («tendencia»). No distingue el idioma ni el estado de tu carta.';
+
 // ---------- Mi colección ----------
-const filtros = { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '', orden: 'alta', invertir: false, abiertos: false };
+const VACIOS = { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '', minimo: '', maximo: '' };
+const filtros = { ...VACIOS, orden: 'alta', invertir: false, abiertos: false };
 const tiposDe = (c) => (c.tipos.length ? c.tipos : [c.categoria].filter(Boolean));
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const porNumero = (a, b) => (a.coleccionFecha || '').localeCompare(b.coleccionFecha || '')
@@ -67,7 +72,8 @@ const porNumero = (a, b) => (a.coleccionFecha || '').localeCompare(b.coleccionFe
 const ORDENES = {
   alta: (a, b) => b.fechaAlta.localeCompare(a.fechaAlta) || b.id - a.id,
   nombre: (a, b) => a.nombre.localeCompare(b.nombre, 'es') || porNumero(a, b),
-  numero: porNumero
+  numero: porNumero,
+  precio: (a, b) => (b.precio ?? -1) - (a.precio ?? -1) || porNumero(a, b)
 };
 
 function cumple(c) {
@@ -77,7 +83,9 @@ function cumple(c) {
     && (!f.rareza || (c.rareza || 'Sin rareza') === f.rareza)
     && (!f.tipo || tiposDe(c).includes(f.tipo))
     && (!f.idioma || c.idioma === f.idioma)
-    && (!f.variante || (f.variante === 'primera' ? c.primeraEdicion : c.tipo === f.variante));
+    && (!f.variante || (f.variante === 'primera' ? c.primeraEdicion : c.tipo === f.variante))
+    && (f.minimo === '' || (c.precio != null && c.precio >= Number(f.minimo)))
+    && (f.maximo === '' || (c.precio != null && c.precio <= Number(f.maximo)));
 }
 
 async function verColeccion() {
@@ -92,15 +100,21 @@ async function verColeccion() {
   function pintar() {
     const lista = cartas.filter(cumple).sort(ORDENES[filtros.orden]);
     if (filtros.invertir) lista.reverse();
+    // Las cartas sin precio van siempre al final, se ordene como se ordene.
+    if (filtros.orden === 'precio') lista.sort((a, b) => (a.precio == null) - (b.precio == null));
     const copias = lista.reduce((n, c) => n + c.cantidad, 0);
-    resumen.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'} en total`
-      + (lista.length < cartas.length ? ` (con los filtros puestos)` : '');
+    const valor = lista.reduce((n, c) => n + c.cantidad * (c.precio ?? 0), 0);
+    const sin = lista.reduce((n, c) => n + (c.precio == null ? c.cantidad : 0), 0);
+    resumen.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'} · ${euros(copias === sin ? null : valor)}`
+      + (sin && sin < copias ? ` (${sin} sin precio, no suman)` : '')
+      + (lista.length < cartas.length ? ' · con filtros' : '');
     rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: 'carta', href: `#/carta/${c.id}` },
       imagenDeCarta(imagenPropia(c, 'low'), c.nombre),
       c.cantidad > 1 && h('span', { class: 'cantidad' }, `×${c.cantidad}`),
       h('strong', {}, c.nombre),
       h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`),
-      h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`)
+      h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`),
+      h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio))
     )) : [h('p', { class: 'suave ancho' }, 'Ninguna carta cumple esos filtros.')]));
   }
 
@@ -119,11 +133,13 @@ async function verColeccion() {
       filtro('Tipo', 'tipo', unicos(cartas.flatMap((c) => tiposDe(c).map((t) => [t, t])))),
       filtro('Idioma', 'idioma', unicos(cartas.map((c) => [c.idioma, opciones.idiomas[c.idioma]]))),
       filtro('Variante', 'variante', Object.entries(TIPO_VERSION)),
+      ...[['minimo', 'Precio desde (€)'], ['maximo', 'Precio hasta (€)']].map(([clave, titulo]) => h('label', {}, titulo,
+        h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: filtros[clave], oninput: cambiar(clave) }))),
       h('label', {}, 'Ordenar por', selector(filtros.orden,
-        [['alta', 'Fecha de alta'], ['nombre', 'Nombre'], ['numero', 'Colección y número']], { onchange: cambiar('orden') })),
+        [['alta', 'Fecha de alta'], ['nombre', 'Nombre'], ['numero', 'Colección y número'], ['precio', 'Precio (caras primero)']], { onchange: cambiar('orden') })),
       h('button', { type: 'button', onclick: () => { filtros.invertir = !filtros.invertir; pintar(); } }, 'Invertir orden'),
       h('button', { type: 'button', onclick: () => {
-        Object.assign(filtros, { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '' });
+        Object.assign(filtros, VACIOS);
         mostrar();
       } }, 'Quitar filtros')));
 
@@ -144,6 +160,7 @@ async function verCarta(id) {
     ['Tipo', tiposDe(c).join(', ') || '—'], ['Idioma', opciones.idiomas[c.idioma]], ['Variante', c.version],
     ['Estado', nombreEstado(c.estado)], ['Añadida', new Date(c.fechaAlta).toLocaleDateString('es-ES')]
   ];
+  const historial = await api(`/api/coleccion/${id}/precios`);
   return [
     h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')),
     h('div', { class: 'ficha' },
@@ -151,6 +168,16 @@ async function verCarta(id) {
         c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.')),
       h('div', {},
         h('h1', {}, c.nombre),
+        h('p', { class: 'cifra' }, euros(c.precio)),
+        h('p', { class: 'suave' }, [
+          c.precio != null && c.precioFecha && `Precio del ${fechaCorta(c.precioFecha)}.`,
+          c.precioConsultado ? `Consultado el ${fechaCorta(c.precioConsultado)}.` : 'Aún no consultado.',
+          c.precio != null && c.precioDesde != null && `Ofertas desde ${euros(c.precioDesde)}.`,
+          c.precio != null && c.precioMedia30 != null && `Media de 30 días: ${euros(c.precioMedia30)}.`
+        ].filter(Boolean).join(' ')),
+        h('p', { class: 'suave' }, AVISO_PRECIO),
+        c.precioCompartido && h('p', { class: 'suave' }, 'Cardmarket junta esta versión con otra: el precio puede no corresponder a la tuya.'),
+        grafica(historial.map((p) => ({ dia: p.dia, valor: p.trend })), 'Evolución del precio'),
         h('dl', {}, datos.flatMap(([t, v]) => [h('dt', {}, t), h('dd', {}, v)])),
         h('form', { onsubmit: intentar(async (ev) => {
           ev.preventDefault();
@@ -198,6 +225,7 @@ async function elegir(carta) {
   }) },
     imagenDeCarta(ficha.imagen && `${ficha.imagen}/high.webp`, ficha.nombre, 'grande'),
     h('h1', {}, ficha.nombre),
+    h('p', { class: 'cifra' }, h('span', { id: 'precio-elegido' })),
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
     ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
     h('div', { class: 'campos' },
@@ -206,6 +234,13 @@ async function elegir(carta) {
       h('label', {}, 'Cantidad', cantidad)),
     h('div', { class: 'botones' }, guardar,
       h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
+  const pintarPrecio = () => {
+    const v = [...conocidas, ...otras].find((x) => x.clave === version.value);
+    dialogo.querySelector('#precio-elegido').textContent = v?.precio
+      ? `${euros(v.precio.trend)} (orientativo, ${v.precio.dia ? fechaCorta(v.precio.dia) : 'sin fecha'})` : 'Sin precio';
+  };
+  version.addEventListener('change', pintarPrecio);
+  pintarPrecio();
   dialogo.showModal();
   dialogo.scrollTop = 0;
 }
@@ -286,6 +321,93 @@ async function verAnadir() {
   ];
 }
 
+// ---------- Precios ----------
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(etiqueta, atributos = {}, ...hijos) {
+  const e = document.createElementNS(SVG, etiqueta);
+  for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
+  e.append(...hijos);
+  return e;
+}
+
+// Gráfica de una sola línea. Los días sin precio dejan hueco: no se rellenan ni valen 0.
+function grafica(puntos, titulo) {
+  const conValor = puntos.filter((p) => p.valor != null);
+  if (conValor.length < 2) {
+    return h('p', { class: 'suave' }, `${titulo}: la gráfica aparecerá cuando haya precios de al menos dos días.`);
+  }
+  const [ancho, alto, izq, der, arr, aba] = [340, 180, 48, 10, 10, 24];
+  const tiempo = (p) => Date.parse(`${p.dia}T12:00:00`);
+  const [t0, t1] = [tiempo(puntos[0]), tiempo(puntos.at(-1))];
+  const maximo = Math.max(...conValor.map((p) => p.valor)) * 1.1 || 1;
+  const x = (p) => izq + ((tiempo(p) - t0) / (t1 - t0 || 1)) * (ancho - izq - der);
+  const y = (v) => arr + (1 - v / maximo) * (alto - arr - aba);
+  let trazo = '';
+  let seguido = false;
+  for (const p of puntos) {
+    if (p.valor == null) { seguido = false; continue; }
+    trazo += `${seguido ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p.valor).toFixed(1)}`;
+    seguido = true;
+  }
+  const lectura = h('p', { class: 'suave', 'aria-live': 'polite' });
+  const marca = svg('circle', { r: 5, class: 'marca' });
+  const guia = svg('line', { y1: arr, y2: alto - aba, class: 'guia' });
+  const senalar = (p) => {
+    for (const [k, v] of Object.entries({ cx: x(p), cy: y(p.valor) })) marca.setAttribute(k, v);
+    guia.setAttribute('x1', x(p));
+    guia.setAttribute('x2', x(p));
+    lectura.textContent = `${fechaCorta(p.dia)}: ${euros(p.valor)}`;
+  };
+  const texto = (t, xx, yy, ancla) => svg('text', { x: xx, y: yy, 'text-anchor': ancla }, t);
+  const dibujo = svg('svg', { viewBox: `0 0 ${ancho} ${alto}`, class: 'grafica', role: 'img', 'aria-label': titulo },
+    ...[0, 0.5, 1].flatMap((f) => [
+      svg('line', { x1: izq, x2: ancho - der, y1: y(maximo * f), y2: y(maximo * f), class: 'rejilla-g' }),
+      texto((maximo * f).toLocaleString('es-ES', { maximumFractionDigits: maximo < 10 ? 2 : 0 }) + ' €', izq - 6, y(maximo * f) + 4, 'end')
+    ]),
+    texto(fechaCorta(puntos[0].dia), izq, alto - 6, 'start'), texto(fechaCorta(puntos.at(-1).dia), ancho - der, alto - 6, 'end'),
+    guia, svg('path', { d: trazo, class: 'linea' }), marca);
+  const apuntar = (ev) => {
+    const caja = dibujo.getBoundingClientRect();
+    const px = ((ev.clientX - caja.left) / caja.width) * ancho;
+    senalar(conValor.reduce((a, b) => (Math.abs(x(b) - px) < Math.abs(x(a) - px) ? b : a)));
+  };
+  dibujo.addEventListener('pointermove', apuntar);
+  dibujo.addEventListener('pointerdown', apuntar);
+  senalar(conValor.at(-1));
+  return h('figure', {}, h('figcaption', {}, titulo), lectura, dibujo,
+    h('details', {}, h('summary', {}, 'Ver los datos en una tabla'),
+      h('dl', {}, [...puntos].reverse().flatMap((p) => [h('dt', {}, fechaCorta(p.dia)), h('dd', {}, euros(p.valor))]))));
+}
+
+async function verPrecios() {
+  const r = await api('/api/precios');
+  const ultimo = r.historial.at(-1);
+  const dias = h('input', { type: 'number', min: 1, max: 90, inputmode: 'numeric', value: r.dias });
+  if (r.enCurso) setTimeout(() => { if (location.hash === '#/precios') mostrar(); }, 1500);
+  return [
+    h('h1', {}, 'Precios'),
+    h('p', { class: 'suave' }, 'Valor orientativo de tu colección'),
+    h('p', { class: 'cifra' }, ultimo?.conPrecio ? euros(ultimo.total) : 'sin precio'),
+    ultimo?.sinPrecio > 0 && h('p', { class: 'suave' }, `${ultimo.sinPrecio} cartas sin precio: no están sumadas.`),
+    h('p', { class: 'suave' }, AVISO_PRECIO),
+    grafica(r.historial.map((d) => ({ dia: d.dia, valor: d.conPrecio ? d.total : null })), 'Valor de la colección'),
+    h('p', { class: 'suave' }, 'La línea también sube o baja cuando añades o quitas cartas.'),
+    h('p', {}, r.enCurso ? `Actualizando ${r.hechas} de ${r.total}…`
+      : r.ultima ? `Última actualización: ${new Date(r.ultima).toLocaleString('es-ES')}` : 'Todavía no se ha actualizado.'),
+    !r.enCurso && r.fallos > 0 && h('p', { class: 'suave' }, `${r.fallos} cartas no se pudieron consultar; se reintentará.`),
+    h('button', { class: 'principal', disabled: r.enCurso, onclick: intentar(async () => {
+      await api('/api/precios/actualizar', { method: 'POST' });
+      await mostrar();
+    }) }, 'Actualizar precios ahora'),
+    h('form', { onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      await api('/api/precios/ajustes', { method: 'PUT', body: { dias: Number(dias.value) } });
+      avisar('Guardado.');
+    }) },
+      h('div', { class: 'campos' }, h('label', {}, 'Actualizar solos cada (días)', dias), h('button', {}, 'Guardar')))
+  ];
+}
+
 // ---------- Navegación ----------
 function intentar(funcion) {
   return async (...args) => {
@@ -297,18 +419,19 @@ let visita = 0;
 async function mostrar() {
   const mia = ++visita;
   const [, seccion = '', id] = location.hash.split('/');
-  const ruta = seccion === 'anadir' ? 'anadir' : 'coleccion';
+  const ruta = ['anadir', 'precios'].includes(seccion) ? seccion : 'coleccion';
   for (const a of document.querySelectorAll('.barra a')) a.classList.toggle('activa', a.dataset.ruta === ruta);
   let contenido;
   try {
     await cargarOpciones();
     if (seccion === 'anadir') contenido = await verAnadir();
     else if (seccion === 'carta') contenido = await verCarta(id);
+    else if (seccion === 'precios') contenido = await verPrecios();
     else contenido = await verColeccion();
   } catch (error) {
     contenido = [h('p', {}, error.message), h('p', {}, h('a', { href: '#/' }, 'Volver a mi colección'))];
   }
-  if (mia === visita) vista.replaceChildren(...contenido);
+  if (mia === visita) vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
 }
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
