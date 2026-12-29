@@ -180,7 +180,7 @@ export function crearNucleo({ almacen, pedir }) {
   async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta } = {}) {
     const entradas = await almacen.todos('entradas');
     const nueva = {
-      cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, numero: String(ficha.numero),
+      cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, nombreEs: ficha.nombreEs || '', numero: String(ficha.numero),
       coleccionId: ficha.coleccionId, coleccion: ficha.coleccion, coleccionFecha: ficha.coleccionFecha,
       rareza: ficha.rareza, categoria: ficha.categoria, tipos: ficha.tipos,
       imagen: ficha.imagen, imagenIdioma: ficha.imagenIdioma,
@@ -189,7 +189,7 @@ export function crearNucleo({ almacen, pedir }) {
     const previa = entradas.find((e) => misma(e, nueva));
     const id = previa?.id ?? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1;
     await almacen.poner('entradas', id, {
-      ...nueva, id,
+      ...nueva, id, nombreEs: nueva.nombreEs || previa?.nombreEs || '',
       cantidad: fijar || !previa ? cantidad : Math.min(previa.cantidad + cantidad, 9999),
       fechaAlta: fechaAlta || previa?.fechaAlta || new Date().toISOString()
     });
@@ -198,13 +198,30 @@ export function crearNucleo({ almacen, pedir }) {
     return id;
   }
 
-  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo }) {
+  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs }) {
     exigir(Object.hasOwn(IDIOMAS, idioma) && CODIGOS.includes(estado), 'Datos no válidos.');
     cantidadValida(cantidad);
     const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
-    const id = await enOrden(() => guardarEntrada(ficha, elegida, estado, cantidad));
+    // Entrenadores y energías japoneses no tienen número de Pokédex: vale el nombre de la
+    // carta que se buscó antes de elegirlos.
+    const buscado = idioma === 'ja' && typeof nombreEs === 'string' ? nombreEs.slice(0, 80) : '';
+    const id = await enOrden(() => guardarEntrada({ ...ficha, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad));
     if (Number.isInteger(escaneo)) await confirmarEscaneo(escaneo, ficha.id);
     return ver(id);
+  }
+
+  // Las japonesas guardadas antes de tener nombre en español lo reciben al abrir la colección.
+  async function completarNombres() {
+    for (const e of await almacen.todos('entradas')) {
+      if (e.idioma !== 'ja' || e.nombreEs !== undefined) continue;
+      try {
+        const nombreEs = (await ficha('ja', e.cartaId))?.nombreEs || '';
+        await enOrden(async () => {
+          const actual = await almacen.leer('entradas', e.id);
+          if (actual) await almacen.poner('entradas', e.id, { ...actual, nombreEs });
+        });
+      } catch { return; } // sin conexión: se intentará otro día
+    }
   }
 
   const cambiar = (id, { estado, cantidad }) => enOrden(async () => {
@@ -319,7 +336,7 @@ export function crearNucleo({ almacen, pedir }) {
   });
 
   return {
-    colecciones, lista, ...busqueda, ficha, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

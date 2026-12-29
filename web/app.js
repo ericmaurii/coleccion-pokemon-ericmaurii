@@ -35,6 +35,8 @@ function selector(valor, lista, atributos = {}) {
   return s;
 }
 
+// Las japonesas se enseñan con su nombre en español.
+const titulo = (c) => c.nombreEs || c.nombre;
 function imagenDeCarta(url, nombre, clase = '') {
   const caja = h('div', { class: `imagen ${clase}` }, h('span', {}, 'Sin imagen'));
   if (url) {
@@ -55,14 +57,14 @@ const porNumero = (a, b) => (a.coleccionFecha || '').localeCompare(b.coleccionFe
   || a.coleccion.localeCompare(b.coleccion, 'es') || a.numero.localeCompare(b.numero, 'es', { numeric: true });
 const ORDENES = {
   alta: (a, b) => b.fechaAlta.localeCompare(a.fechaAlta) || b.id - a.id,
-  nombre: (a, b) => a.nombre.localeCompare(b.nombre, 'es') || porNumero(a, b),
+  nombre: (a, b) => titulo(a).localeCompare(titulo(b), 'es') || porNumero(a, b),
   numero: porNumero,
   precio: (a, b) => (b.precio ?? -1) - (a.precio ?? -1) || porNumero(a, b)
 };
 
 function cumple(c) {
   const f = filtros;
-  return (!f.texto || sinTildes(`${c.nombre} ${c.coleccion} ${c.numero}`).includes(sinTildes(f.texto)))
+  return (!f.texto || sinTildes(`${titulo(c)} ${c.nombre} ${c.coleccion} ${c.numero}`).includes(sinTildes(f.texto)))
     && (!f.coleccion || c.coleccionId === f.coleccion)
     && (!f.rareza || (c.rareza || 'Sin rareza') === f.rareza)
     && (!f.tipo || tiposDe(c).includes(f.tipo))
@@ -93,9 +95,9 @@ async function verColeccion() {
       + (sin && sin < copias ? ` (${sin} sin precio, no suman)` : '')
       + (lista.length < cartas.length ? ' · con filtros' : '');
     rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: 'carta', href: `#/carta/${c.id}` },
-      imagenDeCarta(imagenPropia(c, 'low'), c.nombre),
+      imagenDeCarta(imagenPropia(c, 'low'), titulo(c)),
       c.cantidad > 1 && h('span', { class: 'cantidad' }, `×${c.cantidad}`),
-      h('strong', {}, c.nombre),
+      h('strong', {}, titulo(c)),
       h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`),
       h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`),
       h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio))
@@ -148,10 +150,11 @@ async function verCarta(id) {
   return [
     h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')),
     h('div', { class: 'ficha' },
-      h('div', {}, imagenDeCarta(imagenPropia(c, 'high'), c.nombre, 'grande'),
+      h('div', {}, imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande'),
         c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.')),
       h('div', {},
-        h('h1', {}, c.nombre),
+        h('h1', {}, titulo(c)),
+        c.nombreEs && h('p', { class: 'suave' }, c.nombre),
         h('p', { class: 'cifra' }, euros(c.precio)),
         h('p', { class: 'suave' }, [
           c.precio != null && c.precioFecha && `Precio del ${fechaCorta(c.precioFecha)}.`,
@@ -173,7 +176,7 @@ async function verCarta(id) {
           h('div', { class: 'botones' },
             h('button', { class: 'principal' }, 'Guardar cambios'),
             h('button', { type: 'button', class: 'peligro', onclick: intentar(async () => {
-              if (!confirm(`¿Quitar "${c.nombre}" (${c.version}) de tu colección?`)) return;
+              if (!confirm(`¿Quitar "${titulo(c)}" (${c.version}) de tu colección?`)) return;
               await api(`/api/coleccion/${c.id}`, { method: 'DELETE' });
               avisar('Carta quitada.');
               location.hash = '#/';
@@ -187,6 +190,7 @@ const busqueda = { idioma: 'es', texto: '', coleccion: '', numero: '', pagina: 1
 
 async function elegir(carta, escaneo) {
   const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
+  ficha.nombreEs ||= carta.nombreEs;
   const { conocidas, otras } = ficha.versiones;
   const grupo = (titulo, lista) => lista.length > 0 && h('optgroup', { label: titulo },
     lista.map((v) => h('option', { value: v.clave }, v.etiqueta)));
@@ -199,7 +203,9 @@ async function elegir(carta, escaneo) {
     lengua.disabled = guardar.disabled = true; // que no se guarde a medio cambiar
     avisar(`Cargando en ${opciones.idiomas[nueva].toLowerCase()}…`);
     try {
-      if (nueva === 'ja') await elegirJaponesa(carta, escaneo);
+      if (nueva === 'ja') {
+        if (!await elegirJaponesa(carta, escaneo)) lengua.value = ficha.idioma;
+      }
       else await elegir({ ...carta, idioma: nueva }, escaneo);
     } catch (error) {
       lengua.value = ficha.idioma;
@@ -216,16 +222,17 @@ async function elegir(carta, escaneo) {
     guardar.disabled = true;
     try {
       await api('/api/coleccion', { method: 'POST', body: {
-        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo
+        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, nombreEs: ficha.nombreEs
       } });
       dialogo.close();
-      avisar(`Guardada: ${ficha.nombre}`);
+      avisar(`Guardada: ${titulo(ficha)}`);
     } finally {
       guardar.disabled = false;
     }
   }) },
     imagenDeCarta(ficha.imagen && `${ficha.imagen}/high.webp`, ficha.nombre, 'grande'),
-    h('h1', {}, ficha.nombre),
+    h('h1', {}, titulo(ficha)),
+    ficha.nombreEs && h('p', { class: 'suave' }, ficha.nombre),
     h('p', { class: 'cifra' }, h('span', { id: 'precio-elegido' })),
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
     ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
@@ -251,12 +258,15 @@ async function elegir(carta, escaneo) {
 async function elegirJaponesa(carta, escaneo) {
   avisar('Buscando las versiones japonesas… (la primera vez tarda)');
   const { cartas } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
-  if (!cartas.length) throw new Error('No encuentro ninguna versión japonesa de esta carta.');
+  if (!cartas.length) {
+    avisar('No está en japonés: se pone en español.');
+    return false;
+  }
   const rejilla = h('div', { class: 'rejilla' });
   const pintar = (numero = '') => {
     const limpio = (t) => String(t).replace(/^0+/, '').toLowerCase();
     const visibles = cartas.filter((c) => !numero.trim() || limpio(c.numero) === limpio(numero.split('/')[0].trim()));
-    rejilla.replaceChildren(...visibles.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir(c, escaneo)) },
+    rejilla.replaceChildren(...visibles.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir({ ...c, nombreEs: carta.nombre }, escaneo)) },
       imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
       h('strong', {}, `${c.numero}/${c.totalColeccion ?? '?'}`),
       h('span', { class: 'suave' }, c.coleccion))));
@@ -268,9 +278,12 @@ async function elegirJaponesa(carta, escaneo) {
     h('p', { class: 'suave' }, 'Toca la que tenga tu mismo dibujo. Muchas no tienen imagen: escribe el número de abajo de tu carta.'),
     h('input', { inputmode: 'numeric', placeholder: 'Número, por ejemplo 006', 'aria-label': 'Número de tu carta', oninput: (ev) => pintar(ev.target.value) }),
     rejilla,
-    h('div', { class: 'botones' }, h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar')));
+    h('div', { class: 'botones' },
+      h('button', { type: 'button', class: 'principal', onclick: intentar(() => elegir(carta, escaneo)) }, 'No está: ponerla en español'),
+      h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar')));
   if (!dialogo.open) dialogo.showModal();
   dialogo.scrollTop = 0;
+  return true;
 }
 
 async function verAnadir() {

@@ -124,6 +124,18 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     return { total: validas.length, cartas: (await resumenes('ja', validas, porId)).map((c) => ({ ...c, idioma: 'ja' })) };
   }
 
+  // El nombre en español de un Pokémon japonés sale de su número de Pokédex (el nombre más
+  // corto de sus cartas es el de la especie) más la coletilla impresa (ex, V, GX...).
+  async function nombreEnEspanol(carta) {
+    const especies = await Promise.all((carta.dexId || []).map(async (n) => {
+      const cartas = await pedir(`/es/cards?dexId=eq:${encodeURIComponent(n)}`).catch(() => null) || [];
+      return cartas.map((c) => c.name).sort((a, b) => a.length - b.length)[0];
+    }));
+    if (!especies.length || !especies.every(Boolean)) return null;
+    const coletilla = carta.name.match(/(V-UNION|VSTAR|VMAX|GX|EX|ex|V)$/)?.[1];
+    return [especies.join(' y '), coletilla].filter(Boolean).join(' ');
+  }
+
   // Ficha completa de una carta. Las versiones salen de la respuesta en inglés (códigos fijos);
   // rareza y tipos, en español siempre que exista, para que los filtros no se dupliquen.
   async function ficha(idioma, id) {
@@ -143,7 +155,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     const delSet = async (i) => (await colecciones(i)).find((c) => c.id === carta.set.id);
     const set = idioma === 'ja' ? await coleccionJa(carta.set.id) : await delSet('es') || await delSet('en');
     return {
-      id: carta.id, idioma, nombre: carta.name, numero: carta.localId,
+      id: carta.id, idioma, nombre: carta.name, nombreEs: idioma === 'ja' ? await nombreEnEspanol(carta) : null, numero: carta.localId,
       coleccionId: carta.set.id, coleccion: carta.set.name, coleccionFecha: set?.fecha ?? null,
       siglas: set?.siglas ?? null, totalColeccion: carta.set.cardCount?.official ?? null,
       rareza: comun.rarity && !['None', 'Ninguno', 'Ninguna'].includes(comun.rarity) ? comun.rarity : null,

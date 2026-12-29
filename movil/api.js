@@ -29,7 +29,7 @@ const RUTAS = [
     if (!ficha) throw new Error('No se encontró esa carta en ese idioma.');
     return ficha;
   }],
-  ['GET', /^\/api\/coleccion$/, () => nucleo.listar()],
+  ['GET', /^\/api\/coleccion$/, async () => { await nucleo.completarNombres(); return nucleo.listar(); }],
   ['POST', /^\/api\/coleccion$/, ({ body }) => nucleo.anadir(body)],
   ['GET', /^\/api\/coleccion\/(\d+)$/, ({ p }) => nucleo.ver(Number(p[0]))],
   ['PUT', /^\/api\/coleccion\/(\d+)$/, ({ p, body }) => nucleo.cambiar(Number(p[0]), body)],
