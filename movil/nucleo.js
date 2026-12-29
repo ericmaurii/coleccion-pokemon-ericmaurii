@@ -75,6 +75,14 @@ export function crearNucleo({ almacen, pedir }) {
 
   async function presentar(e) {
     const p = ultimo(await almacen.leer('precios', clavePrecio(e)));
+    // Una gradeada vale lo que se le haya puesto como gradeada, nunca el precio sin gradear.
+    if (e.gradeo) {
+      return {
+        ...e, version: etiquetaVersion(e), tieneImagen: Boolean(e.imagen), precio: e.gradeo.valor ?? null,
+        precioSinGradear: p?.trend ?? null, precioFecha: e.gradeo.dia ?? null, precioConsultado: p?.dia ?? null,
+        precioDesde: null, precioMedia30: null, precioCompartido: false
+      };
+    }
     return {
       ...e, version: etiquetaVersion(e), tieneImagen: Boolean(e.imagen),
       precio: p?.trend ?? null, precioFecha: p?.fechaPrecio ?? null, precioConsultado: p?.dia ?? null,
@@ -164,12 +172,35 @@ export function crearNucleo({ almacen, pedir }) {
   }
   async function historialDe(id) {
     const e = await almacen.leer('entradas', id);
-    const registro = e && await almacen.leer('precios', clavePrecio(e));
+    const registro = e && !e.gradeo && await almacen.leer('precios', clavePrecio(e));
     return Object.keys(registro?.dias || {}).sort().map((dia) => ({ dia, trend: registro.dias[dia].trend }));
   }
 
   // ---------- Colección ----------
-  const misma = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado;
+  const claveGradeo = (g) => (g ? `${g.empresa}|${g.nota}|${g.certificado}` : '');
+  const misma = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado && claveGradeo(a.gradeo) === claveGradeo(b.gradeo);
+
+  // Lo que apunta el usuario sobre su carta. «undefined» significa que no se toca.
+  const EMPRESAS = ['PSA', 'BGS', 'CGC', 'SGC', 'TAG', 'ACE', 'Otra'];
+  const dinero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+  function limpiarExtras({ gradeo, pagado, notas }) {
+    const extras = {};
+    if (pagado !== undefined) extras.pagado = dinero(pagado);
+    if (notas !== undefined) extras.notas = String(notas ?? '').slice(0, 300);
+    if (gradeo !== undefined) {
+      extras.gradeo = null;
+      if (gradeo) {
+        exigir(EMPRESAS.includes(gradeo.empresa), 'Empresa de gradeo no válida.');
+        exigir(Number.isFinite(gradeo.nota) && gradeo.nota >= 1 && gradeo.nota <= 10, 'Pon una nota entre 1 y 10.');
+        const valor = dinero(gradeo.valor) || null;
+        extras.gradeo = {
+          empresa: gradeo.empresa, nota: gradeo.nota, certificado: String(gradeo.certificado ?? '').slice(0, 30),
+          valor, origen: gradeo.origen === 'psa' ? 'psa' : 'tuyo', dia: valor == null ? null : hoy()
+        };
+      }
+    }
+    return extras;
+  }
 
   async function fichaYVersion(idioma, cartaId, elegir) {
     const laFicha = await ficha(idioma, cartaId);
@@ -179,19 +210,20 @@ export function crearNucleo({ almacen, pedir }) {
     return { ficha: laFicha, version };
   }
 
-  async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta } = {}) {
+  async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta, extras = {} } = {}) {
     const entradas = await almacen.todos('entradas');
     const nueva = {
       cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, nombreEs: ficha.nombreEs || '', numero: String(ficha.numero),
       coleccionId: ficha.coleccionId, coleccion: ficha.coleccion, coleccionFecha: ficha.coleccionFecha,
       rareza: ficha.rareza, categoria: ficha.categoria, tipos: ficha.tipos,
       imagen: ficha.imagen, imagenIdioma: ficha.imagenIdioma,
-      tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, estado
+      tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, estado, gradeo: extras.gradeo ?? null
     };
     const previa = entradas.find((e) => misma(e, nueva));
     const id = previa?.id ?? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1;
     await almacen.poner('entradas', id, {
       ...nueva, id, nombreEs: nueva.nombreEs || previa?.nombreEs || '',
+      pagado: extras.pagado ?? previa?.pagado ?? null, notas: extras.notas || previa?.notas || '',
       imagen: nueva.imagen || previa?.imagen || null, imagenIdioma: nueva.imagen ? nueva.imagenIdioma : previa?.imagenIdioma || null,
       cantidad: fijar || !previa ? cantidad : Math.min(previa.cantidad + cantidad, 9999),
       fechaAlta: fechaAlta || previa?.fechaAlta || new Date().toISOString()
@@ -201,7 +233,8 @@ export function crearNucleo({ almacen, pedir }) {
     return id;
   }
 
-  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs, repuesto }) {
+  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs, repuesto, gradeo, pagado, notas }) {
+    const extras = limpiarExtras({ gradeo, pagado, notas });
     exigir(Object.hasOwn(IDIOMAS, idioma) && CODIGOS.includes(estado), 'Datos no válidos.');
     cantidadValida(cantidad);
     const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
@@ -212,7 +245,7 @@ export function crearNucleo({ almacen, pedir }) {
     const prestada = !ficha.imagen && Object.hasOwn(IDIOMAS, repuesto?.idioma)
       && String(repuesto.imagen).startsWith('https://assets.tcgdex.net/')
       ? { imagen: repuesto.imagen, imagenIdioma: repuesto.idioma } : {};
-    const id = await enOrden(() => guardarEntrada({ ...ficha, ...prestada, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad));
+    const id = await enOrden(() => guardarEntrada({ ...ficha, ...prestada, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad, { extras }));
     if (Number.isInteger(escaneo)) await confirmarEscaneo(escaneo, ficha.id);
     return ver(id);
   }
@@ -231,11 +264,21 @@ export function crearNucleo({ almacen, pedir }) {
     }
   }
 
-  const cambiar = (id, { estado, cantidad, idioma }) => enOrden(async () => {
+  const cambiar = (id, { estado, cantidad, idioma, gradeo, pagado, notas, soloUna }) => enOrden(async () => {
     exigir(CODIGOS.includes(estado), 'Estado no válido.');
     cantidadValida(cantidad);
-    const actual = await almacen.leer('entradas', id);
-    exigir(actual, 'Esa carta ya no está en tu colección.');
+    const extras = limpiarExtras({ gradeo, pagado, notas });
+    let previo = await almacen.leer('entradas', id);
+    exigir(previo, 'Esa carta ya no está en tu colección.');
+    // Gradear una sola de varias copias: se aparta en una entrada propia y el resto se queda igual.
+    if (soloUna && extras.gradeo && !previo.gradeo && cantidad > 1) {
+      await almacen.poner('entradas', id, { ...previo, cantidad: cantidad - 1 });
+      const nuevo = (await almacen.todos('entradas')).reduce((n, e) => Math.max(n, e.id), 0) + 1;
+      await almacen.poner('entradas', nuevo, { ...previo, ...extras, id: nuevo, estado, cantidad: 1 });
+      await anotarValor();
+      return ver(nuevo);
+    }
+    const actual = { ...previo, ...extras };
     if (idioma && idioma !== actual.idioma) {
       exigir(Object.hasOwn(IDIOMAS, idioma), 'Idioma no válido.');
       const laFicha = await ficha(idioma, actual.cartaId);
@@ -247,7 +290,8 @@ export function crearNucleo({ almacen, pedir }) {
       const nombreEs = idioma === 'ja' ? laFicha.nombreEs || actual.nombreEs || actual.nombre : '';
       await almacen.borrar('entradas', id);
       const imagen = laFicha.imagen ? {} : { imagen: actual.imagen, imagenIdioma: actual.imagenIdioma };
-      const nueva = await guardarEntrada({ ...laFicha, ...imagen, nombreEs }, version, estado, cantidad, { fechaAlta: actual.fechaAlta });
+      const nueva = await guardarEntrada({ ...laFicha, ...imagen, nombreEs }, version, estado, cantidad,
+        { fechaAlta: actual.fechaAlta, extras: { gradeo: actual.gradeo, pagado: actual.pagado, notas: actual.notas } });
       return ver(nueva);
     }
     const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
@@ -315,7 +359,12 @@ export function crearNucleo({ almacen, pedir }) {
         const { ficha, version } = await fichaYVersion(f.idioma, f.id_carta, (v) =>
           v.tipo === f.tipo && v.primeraEdicion === (f.primera_edicion === 'si') && v.extra === (f.detalle || ''));
         const fechaAlta = Number.isNaN(Date.parse(f.fecha_alta)) ? undefined : new Date(f.fecha_alta).toISOString();
-        await enOrden(() => guardarEntrada(ficha, version, f.estado, cantidad, { fijar: true, fechaAlta }));
+        const numero = (v) => (v ? Number(String(v).replace(',', '.')) : null);
+        const extras = limpiarExtras({
+          pagado: numero(f.pagado_eur), notas: f.notas || '',
+          gradeo: f.empresa ? { empresa: f.empresa, nota: numero(f.nota), certificado: f.certificado, valor: numero(f.valor_gradeada_eur) } : null
+        });
+        await enOrden(() => guardarEntrada(ficha, version, f.estado, cantidad, { fijar: true, fechaAlta, extras }));
         importadas++;
       } catch (error) {
         errores.push(`Línea ${i + 2}: ${error.message}`);
@@ -326,24 +375,6 @@ export function crearNucleo({ almacen, pedir }) {
 
   // Cartas gradeadas: lo que anota el usuario (empresa, nota, certificado y sus precios).
   const gradeadas = () => meta('gradeadas', []);
-  const guardarGradeada = (datos) => enOrden(async () => {
-    const texto = (v, n) => String(v ?? '').slice(0, n);
-    const dinero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
-    exigir(datos?.carta && Number.isFinite(datos.nota) && datos.nota >= 1 && datos.nota <= 10, 'Pon una nota entre 1 y 10.');
-    const lista = await gradeadas();
-    const id = lista.some((g) => g.id === datos.id) ? datos.id : lista.reduce((n, g) => Math.max(n, g.id), 0) + 1;
-    const { carta } = datos;
-    const nueva = {
-      id, empresa: texto(datos.empresa, 10), nota: datos.nota, certificado: texto(datos.certificado, 30),
-      pagado: dinero(datos.pagado), valor: dinero(datos.valor),
-      carta: {
-        id: texto(carta.id, 60), nombre: texto(carta.nombre, 80), numero: texto(carta.numero, 20), coleccion: texto(carta.coleccion, 80),
-        imagen: String(carta.imagen || '').startsWith(IMAGENES) ? carta.imagen : null
-      }
-    };
-    await almacen.poner('meta', 'gradeadas', [...lista.filter((g) => g.id !== id), nueva].sort((a, b) => a.id - b.id));
-    return nueva;
-  });
   const borrarGradeada = (id) => enOrden(async () => {
     await almacen.poner('meta', 'gradeadas', (await gradeadas()).filter((g) => g.id !== id));
     return {};
@@ -377,7 +408,8 @@ export function crearNucleo({ almacen, pedir }) {
       && copia.entradas.every((e) => e && Number.isInteger(e.id) && Number.isInteger(e.cantidad) && e.cantidad > 0
         && [e.cartaId, e.idioma, e.nombre, e.numero, e.coleccion, e.tipo, e.extra, e.fechaAlta].every(texto)
         && CODIGOS.includes(e.estado) && Array.isArray(e.tipos)
-        && (e.imagen == null || (texto(e.imagen) && e.imagen.startsWith(IMAGENES))))
+        && (e.imagen == null || (texto(e.imagen) && e.imagen.startsWith(IMAGENES)))
+        && (e.gradeo == null || (EMPRESAS.includes(e.gradeo.empresa) && Number.isFinite(e.gradeo.nota))))
       && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object')
       && (copia.meta.gradeadas === undefined || (Array.isArray(copia.meta.gradeadas)
         && copia.meta.gradeadas.every((g) => g && Number.isInteger(g.id) && g.carta && typeof g.carta.nombre === 'string'
@@ -397,6 +429,6 @@ export function crearNucleo({ almacen, pedir }) {
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, gradeadas, guardarGradeada, borrarGradeada, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, gradeadas, borrarGradeada, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

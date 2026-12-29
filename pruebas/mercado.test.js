@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { juntar } from '../herramientas/crear-mercado.js';
+import { juntar, leerCambio } from '../herramientas/crear-mercado.js';
 import { leerVentas } from '../web/mercado.js';
 
 test('junta productos y precios, y sin precio se queda sin precio', () => {
@@ -15,4 +15,10 @@ test('junta productos y precios, y sin precio se queda sin precio', () => {
 test('lee las ventas gradeadas y descarta lo que no tiene precio', () => {
   const filas = leerVentas({ data: { ebay: { salesByGrade: { psa9: { medianPrice: 50, count: 3 }, psa10: { smartMarketPrice: { price: 200 } }, ungraded: { medianPrice: 1 }, psa8: {} } } } });
   assert.deepEqual(filas, [{ empresa: 'PSA', nota: 10, precio: 200, ventas: null }, { empresa: 'PSA', nota: 9, precio: 50, ventas: 3 }]);
+});
+
+test('lee el cambio del BCE', () => {
+  assert.deepEqual(leerCambio("<Cube time='2026-01-02'><Cube currency='USD' rate='1.1'/><Cube currency='GBP' rate='0.8'/>"),
+    { fecha: '2026-01-02', tasas: { USD: 1.1, GBP: 0.8 } });
+  assert.equal(leerCambio('<html>error</html>'), null);
 });

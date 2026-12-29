@@ -133,3 +133,11 @@ progress { grid-column: 1 / -1; width: 100%; height: 10px; accent-color: var(--a
 .valiosas { padding-left: 1.4em; }
 .valiosas a { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--borde); }
 #vista label[hidden], #vista select[hidden] { display: none; }
+.cabecera select { margin-left: 8px; width: auto; min-height: 32px; padding: 2px 8px; font-size: .85rem; }
+.cabecera select[hidden] { display: none; }
+.insignia { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 2px 8px; border-radius: 8px; background: var(--acento); color: #111; font-weight: 800; font-size: .75rem; }
+.casilla { display: flex; align-items: center; gap: 8px; }
+.casilla input { width: auto; }
+#vista textarea { width: 100%; }
+.campos[hidden], div[hidden] > .campos { display: none; }
+#vista textarea, dialog textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 10px; }

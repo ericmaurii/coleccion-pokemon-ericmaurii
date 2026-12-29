@@ -24,7 +24,6 @@ const RUTAS = [
   ['GET', /^\/api\/vistos$/, () => nucleo.vistos()],
   ['PUT', /^\/api\/vistos$/, ({ body }) => nucleo.anotarVisto(body)],
   ['GET', /^\/api\/gradeadas$/, () => nucleo.gradeadas()],
-  ['POST', /^\/api\/gradeadas$/, ({ body }) => nucleo.guardarGradeada(body)],
   ['DELETE', /^\/api\/gradeadas\/(\d+)$/, ({ p }) => nucleo.borrarGradeada(Number(p[0]))],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
   ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],

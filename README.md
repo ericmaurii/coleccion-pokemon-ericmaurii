@@ -71,6 +71,11 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 - **Progreso por colección:** desde **Colección**, cuántas tienes de cada una, cuáles faltan y (a petición) lo que cuestan.
 - **Aviso de copia:** con 5 cartas nuevas sin copia, o alguna de hace más de una semana, la app te lo recuerda.
 
+## Gradeo y moneda
+
+- Cada carta de tu colección puede marcarse como gradeada (empresa, nota, certificado y valor), con lo que pagaste y notas. Una gradeada cuenta por su valor como gradeada; sin él, «sin precio».
+- En la cabecera se elige la moneda (euros, dólares, libras…), al cambio oficial del BCE. Lo que escribes se guarda en euros.
+
 ## Mercado
 
 - **Cajas:** productos cerrados con el precio en euros de los ficheros que Cardmarket publica para descargar, renovados cada día. Compara hasta cuatro, por precio por sobre o frente a la tendencia.

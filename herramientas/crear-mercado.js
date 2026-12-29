@@ -21,6 +21,13 @@ export function juntar(productos, precios) {
   });
 }
 
+export function leerCambio(xml) {
+  const fecha = xml.match(/time=['"](\d{4}-\d{2}-\d{2})/)?.[1];
+  const tasas = Object.fromEntries([...xml.matchAll(/currency=['"]([A-Z]{3})['"]\s+rate=['"]([\d.]+)['"]/g)]
+    .map(([, m, t]) => [m, Number(t)]).filter(([, t]) => t > 0));
+  return fecha && tasas.USD ? { fecha, tasas } : null;
+}
+
 async function bajar(ruta) {
   const respuesta = await fetch(`${BASE}/${ruta}`, { signal: AbortSignal.timeout(120_000) });
   if (!respuesta.ok) throw new Error(`${ruta}: ${respuesta.status}`);
@@ -28,10 +35,20 @@ async function bajar(ruta) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  fs.mkdirSync(destino, { recursive: true });
+  // Tipos de cambio oficiales del Banco Central Europeo.
+  try {
+    const r = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', { signal: AbortSignal.timeout(60_000) });
+    const cambio = r.ok && leerCambio(await r.text());
+    if (!cambio) throw new Error('respuesta no válida');
+    fs.writeFileSync(path.join(destino, 'cambio.json'), JSON.stringify(cambio));
+    console.log(`Cambio de moneda del ${cambio.fecha}.`);
+  } catch (error) {
+    console.warn(`Cambio de moneda sin actualizar: ${error.message}`);
+  }
   try {
     const [catalogo, guia] = await Promise.all([bajar('productList/products_nonsingles_6.json'), bajar('priceGuide/price_guide_6.json')]);
     const productos = juntar(catalogo.products, guia.priceGuides);
-    fs.mkdirSync(destino, { recursive: true });
     fs.writeFileSync(path.join(destino, 'cajas.json'), JSON.stringify({ fecha: guia.createdAt, productos }));
     console.log(`Mercado: ${productos.length} productos cerrados.`);
   } catch (error) {
