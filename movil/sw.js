@@ -2,6 +2,7 @@
 const VERSION = '__VERSION__';
 const APP = `app-${VERSION}`;
 const PESADO = 'escaner-__PESADO__';
+const INDICE = 'indice-__INDICE__';
 const IMAGENES = 'imagenes';
 
 self.addEventListener('install', (ev) => {
@@ -10,7 +11,7 @@ self.addEventListener('install', (ev) => {
 });
 self.addEventListener('activate', (ev) => {
   ev.waitUntil((async () => {
-    for (const nombre of await caches.keys()) if (![APP, PESADO, IMAGENES].includes(nombre)) await caches.delete(nombre);
+    for (const nombre of await caches.keys()) if (![APP, PESADO, INDICE, IMAGENES].includes(nombre)) await caches.delete(nombre);
     await self.clients.claim();
   })());
 });
@@ -31,7 +32,7 @@ self.addEventListener('fetch', (ev) => {
     // Se piden con permiso CORS para que ocupen lo que pesan y no se llene el almacenamiento.
     ev.respondWith(primeroGuardado(new Request(url, { mode: 'cors' }), IMAGENES));
   } else if (url.origin === self.location.origin) {
-    const pesado = /\/(vendor|modelo|indice)\//.test(url.pathname);
-    ev.respondWith(primeroGuardado(ev.request, pesado ? PESADO : APP));
+    const cajon = /\/indice\//.test(url.pathname) ? INDICE : /\/(vendor|modelo)\//.test(url.pathname) ? PESADO : APP;
+    ev.respondWith(primeroGuardado(ev.request, cajon));
   }
 });

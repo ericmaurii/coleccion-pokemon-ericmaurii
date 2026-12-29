@@ -13,7 +13,7 @@ function pareceCarta(esquinas, ancho, alto) {
   const lado = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]);
   const [a, b] = [(lado(0, 1) + lado(2, 3)) / 2, (lado(1, 2) + lado(3, 0)) / 2];
   const proporcion = Math.min(a, b) / Math.max(a, b);
-  return proporcion > 0.55 && proporcion < 0.9;
+  return proporcion > 0.6 && proporcion < 0.85;
 }
 
 export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa }) {
@@ -32,7 +32,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
   const capa = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   capa.append(marco);
   const pie = h('div', { class: 'pie', 'aria-live': 'polite' });
-  const panel = h('div', { class: 'vivo' }, h('div', { class: 'visor' }, video, capa), pie);
+  const panel = h('div', { class: 'vivo' }, h('div', { class: 'visor' }, video, capa, h('div', { class: 'haz' })), pie);
   document.body.append(panel);
   video.muted = true;
   video.srcObject = flujo;
@@ -93,7 +93,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
     decir(siguiente);
   }
 
-  async function mostrar(r) {
+  async function mostrar(r, dudosa = false) {
     modo = 'resultado';
     marco.setAttribute('points', '');
     textoActual = '';
@@ -117,13 +117,32 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         if (abierto) seguir('No se pudo cargar. Aparta la carta y vuelve a ponerla.');
       }
     };
-    const otras = () => pie.replaceChildren(
-      h('div', { class: 'rejilla' }, r.cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: () => elegir(c) },
+    // Las propuestas y, debajo, un buscador: siempre hay forma de dar con la carta sin salir.
+    function otras(aviso) {
+      const rejilla = h('div', { class: 'rejilla' });
+      const pintar = (cartas) => rejilla.replaceChildren(...cartas.map((c) => h('button', { type: 'button', class: 'carta', onclick: () => elegir(c) },
         imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('strong', {}, c.nombre),
-        h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`)))),
-      h('div', { class: 'botones' },
-        h('button', { type: 'button', onclick: () => { aMano(r.escaneo); cerrar(); avisar('Búscala por nombre o número.'); } }, 'Ninguna: a mano'),
-        h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar')));
+        h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`))));
+      pintar(r.cartas);
+      let espera;
+      let turno = 0;
+      const buscar = h('input', { type: 'search', placeholder: 'O escribe el nombre o número', 'aria-label': 'Buscar la carta', oninput: () => {
+        clearTimeout(espera);
+        espera = setTimeout(async () => {
+          const mio = ++turno;
+          if (!buscar.value.trim()) return pintar(r.cartas);
+          try {
+            const { cartas } = await api(`/api/buscar?${new URLSearchParams({ idioma: 'es', texto: buscar.value })}`);
+            if (mio === turno) pintar(cartas);
+          } catch (error) { avisar(error.message); }
+        }, 400);
+      } });
+      pie.replaceChildren(
+        h('p', {}, aviso || 'Toca la tuya:'), buscar, rejilla,
+        h('div', { class: 'botones' },
+          h('button', { type: 'button', onclick: () => { aMano(r.escaneo); cerrar(); avisar('Búscala por nombre o número.'); } }, 'Añadir a mano'),
+          h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar')));
+    }
 
     function confirmar(ficha, carta) {
       const { conocidas, otras: resto } = ficha.versiones;
@@ -199,27 +218,24 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         aviso,
         h('div', { class: 'campos' }, lengua, version, estado, cantidad),
         h('div', { class: 'botones' }, guardar,
-          h('button', { type: 'button', onclick: otras }, 'No es esta'),
+          h('button', { type: 'button', onclick: () => otras() }, 'No es esta'),
           h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar'))
       ].filter(Boolean));
     }
-    await elegir(r.cartas[0]);
+    if (dudosa) otras('No estoy segura. Toca la tuya o escribe su nombre:');
+    else await elegir(r.cartas[0]);
   }
 
   async function identificar(esquinas) {
     modo = 'ocupado';
+    panel.classList.add('leyendo');
     textoActual = '';
     pie.replaceChildren(h('p', {}, 'Identificando…'), h('div', { class: 'botones' }, botonCerrar()));
     const { base64 } = foto(1600, 0.9);
     const r = await api('/api/escaner/identificar', { method: 'POST', body: { foto: base64, esquinas, idioma, rapido: true } });
+    panel.classList.remove('leyendo');
     if (!abierto) return;
-    if (!r.cartas.length || r.confianza < RECONOCIDA) {
-      modo = 'buscando';
-      quietas = -4; // unos instantes antes de volver a intentarlo
-      decir('No la reconozco. Acércala, evita reflejos y ponla sobre un fondo liso.');
-      return;
-    }
-    await mostrar(r);
+    await mostrar(r, !r.cartas.length || r.confianza < RECONOCIDA);
   }
 
   async function mirar() {

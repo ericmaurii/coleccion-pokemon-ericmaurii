@@ -60,7 +60,8 @@ const esPesado = (f) => /^(vendor|modelo|indice)\//.test(f);
 const ligeros = todos.filter((f) => !esPesado(f) && f !== '.nojekyll');
 const sw = fs.readFileSync(de('movil', 'sw.js'), 'utf8')
   .replace('__VERSION__', resumen([...ligeros]))
-  .replace('__PESADO__', resumen(todos.filter(esPesado)))
+  .replace('__PESADO__', resumen(todos.filter((f) => /^(vendor|modelo)\//.test(f))))
+  .replace('__INDICE__', resumen(todos.filter((f) => f.startsWith('indice/'))))
   .replace('__ARCHIVOS__', JSON.stringify(['./', ...ligeros]));
 fs.writeFileSync(a('sw.js'), sw);
 console.log(`Web preparada en sitio/ (${todos.length + 1} archivos)`);

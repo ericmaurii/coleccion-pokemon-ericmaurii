@@ -39,6 +39,12 @@ function selector(valor, lista, atributos = {}) {
 const titulo = (c) => c.nombreEs || c.nombre;
 const avisoImagen = (c) =>
   `No hay imagen en tu idioma: se muestra la de la carta en ${(opciones.idiomas[c.imagenIdioma] || 'inglés').toLowerCase()}.`;
+// Color de cada tipo de energía.
+const TIPOS = { planta: '#4fae4a', fuego: '#f2673c', agua: '#3f9be8', rayo: '#f5c518', psiquico: '#b065c9', lucha: '#c5713d',
+  oscur: '#4a6277', metal: '#8ea3ad', hada: '#e57fb0', dragon: '#b79a2e', incolor: '#b9b6ad' };
+const colorTipo = (t) => Object.entries(TIPOS).find(([clave]) => sinTildes(t).startsWith(clave))?.[1];
+const chipTipo = (t) => h('span', { class: 'tipo', style: `--tipo:${colorTipo(t) || '#8892aa'}` }, t);
+const brilla = (c) => c.tipo === 'holo' || c.tipo === 'reverse';
 function imagenDeCarta(url, nombre, clase = '') {
   const caja = h('div', { class: `imagen ${clase}` }, h('span', {}, 'Sin imagen'));
   if (url) {
@@ -83,6 +89,8 @@ async function verColeccion() {
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera'))];
   }
   const resumen = h('p', { class: 'suave' });
+  const total = h('strong', {});
+  const cuantas = h('span', {});
   const rejilla = h('div', { class: 'rejilla' });
 
   function pintar() {
@@ -93,10 +101,13 @@ async function verColeccion() {
     const copias = lista.reduce((n, c) => n + c.cantidad, 0);
     const valor = lista.reduce((n, c) => n + c.cantidad * (c.precio ?? 0), 0);
     const sin = lista.reduce((n, c) => n + (c.precio == null ? c.cantidad : 0), 0);
-    resumen.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'} · ${euros(copias === sin ? null : valor)}`
-      + (sin && sin < copias ? ` (${sin} sin precio, no suman)` : '')
-      + (lista.length < cartas.length ? ' · con filtros' : '');
-    rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: 'carta', href: `#/carta/${c.id}` },
+    total.textContent = euros(copias === sin ? null : valor);
+    cuantas.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'}`;
+    resumen.textContent = [sin && sin < copias && `${sin} sin precio, no suman.`, lista.length < cartas.length && 'Viendo solo las del filtro.']
+      .filter(Boolean).join(' ');
+    for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.tipo === filtros.tipo));
+    rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: `carta${brilla(c) ? ' brilla' : ''}`,
+      href: `#/carta/${c.id}`, style: `--tipo:${colorTipo(tiposDe(c)[0] || '') || 'transparent'}` },
       imagenDeCarta(imagenPropia(c, 'low'), titulo(c)),
       c.cantidad > 1 && h('span', { class: 'cantidad' }, `×${c.cantidad}`),
       h('strong', {}, titulo(c)),
@@ -131,8 +142,14 @@ async function verColeccion() {
         mostrar();
       } }, 'Quitar filtros')));
 
+  // Atajos por tipo de energía, con los tipos que tienes.
+  const chips = h('div', { class: 'chips' }, [...new Set(cartas.flatMap(tiposDe))].filter(colorTipo).map((t) => h('button', {
+    type: 'button', class: 'tipo', style: `--tipo:${colorTipo(t)}`, 'data-tipo': t,
+    onclick: () => { filtros.tipo = filtros.tipo === t ? '' : t; mostrar(); } }, t)));
+
   pintar();
-  return [h('h1', {}, 'Mi colección'), resumen,
+  return [h('h1', {}, 'Mi colección'),
+    h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen, chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
     panel, rejilla];
@@ -157,6 +174,7 @@ async function verCarta(id) {
         c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, avisoImagen(c))),
       h('div', {},
         h('h1', {}, titulo(c)),
+        h('div', { class: 'chips' }, tiposDe(c).map(chipTipo), h('span', { class: 'tipo', style: '--tipo:#8892aa' }, c.version)),
         c.nombreEs && h('p', { class: 'suave' }, c.nombre),
         h('p', { class: 'cifra' }, euros(c.precio)),
         h('p', { class: 'suave' }, [
