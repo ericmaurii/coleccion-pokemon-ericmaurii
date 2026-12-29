@@ -7,6 +7,13 @@ export const ajustes = () => ({
   repo: leer('nubeRepo'), token: leer('nubeToken'), ultima: leer('nubeFecha'), error: leer('nubeError')
 });
 export const configurada = () => Boolean(leer('nubeRepo') && leer('nubeToken'));
+// Motivo para avisar en la pantalla principal. Estar sin cobertura un rato no es motivo.
+export function problema() {
+  const { error, ultima } = ajustes();
+  if (!configurada() || !error) return '';
+  const reciente = ultima && Date.now() - Date.parse(ultima) < 2 * 86_400_000;
+  return error.startsWith('No hay conexión') && reciente ? '' : error;
+}
 export function olvidar() {
   for (const c of ['nubeRepo', 'nubeToken', 'nubeFecha', 'nubeError', 'nubeSha', 'nubeHuella']) localStorage.removeItem(c);
 }
@@ -54,7 +61,7 @@ async function huella(copia) {
   const bytes = new TextEncoder().encode(JSON.stringify({ ...copia, fecha: '' }));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-const vacia = (c) => !c.entradas.length && !c.meta.gradeadas?.length;
+const vacia = (c) => !c.entradas.length && !c.meta.gradeadas?.length && !c.meta.busco?.length;
 
 let enCurso;
 // Sube la copia si ha cambiado. Nunca pisa sola una copia que no haya salido de este móvil: así un

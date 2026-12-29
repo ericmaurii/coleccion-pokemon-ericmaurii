@@ -18,7 +18,7 @@ export const EMPRESAS = {
   Otra: { nombre: 'Otra', escala: 'la suya', comprobar: null, nota: '' }
 };
 
-export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas }) {
+export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas, abrirCarta }) {
   const pestanas = (activa) => h('div', { class: 'botones pestanas' },
     [['cajas', 'Cajas'], ['cartas', 'Cartas'], ['gradeadas', 'Gradeadas']].map(([id, nombre]) =>
       h('a', { class: `boton${activa === id ? ' principal' : ''}`, href: `#/mercado/${id}` }, nombre)));
@@ -353,7 +353,8 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
         h('label', {}, etiquetaTrato, trato), comparacion,
         enlaces, todas,
         h('button', { type: 'button', onclick: () => anadirGradeada({ ...deQuien, idioma: lengua }, datos.versiones,
-          { empresa: casa.value || 'PSA', nota: casa.value ? Number(nota.value) : 10 }) }, 'La tengo gradeada: añadirla')));
+          { empresa: casa.value || 'PSA', nota: casa.value ? Number(nota.value) : 10 }) }, 'La tengo gradeada: añadirla'),
+        h('button', { type: 'button', onclick: intentar(() => abrirCarta({ ...deQuien, idioma: lengua })) }, 'La tengo o la busco: apuntarla')));
       pintar();
     }
 

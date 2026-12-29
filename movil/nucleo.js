@@ -2,6 +2,7 @@
 import { IDIOMAS, ESTADOS, DIA, hoy, redondear } from '../comun/utiles.js';
 import { crearBusqueda, descargarColecciones } from '../comun/busqueda.js';
 import { versionesDe, etiquetaVersion } from '../comun/versiones.js';
+import { cambio } from '../comun/listas.js';
 import { ErrorCopia, escribirCsv, leerCsv } from '../comun/csv.js';
 
 const CODIGOS = ESTADOS.map(([c]) => c);
@@ -132,6 +133,15 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     }
   }
 
+  // Precios de todas las versiones de una carta, según la base de datos en inglés si la tiene.
+  async function preciosDe(idioma, cartaId) {
+    const ruta = (i) => `/${i}/cards/${encodeURIComponent(cartaId)}`;
+    const carta = (idioma !== 'ja' && await pedir(ruta('en'))) || await pedir(ruta(idioma));
+    const { conocidas, otras } = carta ? versionesDe(carta) : { conocidas: [], otras: [] };
+    return new Map([...conocidas, ...otras].map((v) => [v.clave, v.precio]));
+  }
+  const claveVersion = (e) => [e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|');
+
   const estadoPrecios = { enCurso: false, hechas: 0, total: 0, fallos: 0 };
   let tarea = null;
   async function recorrer(todas) {
@@ -154,12 +164,9 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
         const entradas = cola[siguiente++];
         try {
           const { idioma, cartaId } = entradas[0];
-          const ruta = (i) => `/${i}/cards/${encodeURIComponent(cartaId)}`;
-          const carta = (idioma !== 'ja' && await pedir(ruta('en'))) || await pedir(ruta(idioma));
-          const { conocidas, otras } = carta ? versionesDe(carta) : { conocidas: [], otras: [] };
-          const nuevas = new Map([...conocidas, ...otras].map((v) => [v.clave, v]));
+          const nuevas = await preciosDe(idioma, cartaId);
           for (const e of entradas) {
-            await enOrden(() => guardarPrecio(clavePrecio(e), nuevas.get([e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|'))?.precio));
+            await enOrden(() => guardarPrecio(clavePrecio(e), nuevas.get(claveVersion(e))));
           }
           seguidos = 0;
         } catch {
@@ -177,6 +184,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       estadoPrecios.enCurso = true;
       tarea = recorrer(todas)
         .then(() => actualizarGradeadas(todas))
+        .then(() => actualizarBusco(todas))
         .catch((error) => console.error('No se pudieron actualizar los precios:', error))
         .finally(() => { estadoPrecios.enCurso = false; tarea = null; });
     }
@@ -346,6 +354,63 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return { borrada: true };
   });
 
+  // ---------- «Busco»: cartas que se quieren conseguir ----------
+  const busco = () => meta('busco', []);
+  const precioBusco = (precio) => ({ precio: precio?.trend ?? null, precioDia: precio?.dia ?? null, consultado: new Date().toISOString() });
+  const maximoValido = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+
+  async function apuntar({ idioma, cartaId, version, maximo, nombreEs, repuesto }) {
+    exigir(Object.hasOwn(IDIOMAS, idioma), 'Datos no válidos.');
+    const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
+    const prestada = !ficha.imagen && String(repuesto?.imagen).startsWith(IMAGENES) ? repuesto.imagen : null;
+    return enOrden(async () => {
+      const lista = await busco();
+      const nueva = {
+        cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, nombreEs: ficha.nombreEs || String(nombreEs || '').slice(0, 80),
+        numero: String(ficha.numero), coleccion: ficha.coleccion, imagen: ficha.imagen || prestada,
+        tipo: elegida.tipo, primeraEdicion: elegida.primeraEdicion, extra: elegida.extra, version: etiquetaVersion(elegida),
+        maximo: maximoValido(maximo), ...precioBusco(elegida.precio)
+      };
+      const previa = lista.find((b) => b.idioma === nueva.idioma && b.cartaId === nueva.cartaId && claveVersion(b) === claveVersion(nueva));
+      if (previa) Object.assign(previa, { ...nueva, maximo: nueva.maximo ?? previa.maximo });
+      else lista.push({ ...nueva, id: lista.reduce((n, b) => Math.max(n, b.id), 0) + 1 });
+      await almacen.poner('meta', 'busco', lista);
+      return {};
+    });
+  }
+  const cambiarBusco = (id, { maximo }) => enOrden(async () => {
+    await almacen.poner('meta', 'busco', (await busco()).map((b) => (b.id === id ? { ...b, maximo: maximoValido(maximo) } : b)));
+    return {};
+  });
+  const borrarBusco = (id) => enOrden(async () => {
+    await almacen.poner('meta', 'busco', (await busco()).filter((b) => b.id !== id));
+    return {};
+  });
+  async function actualizarBusco(todas = false) {
+    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
+    for (const b of await busco()) {
+      if (!todas && b.consultado >= limite) continue;
+      let precios;
+      try { precios = await preciosDe(b.idioma, b.cartaId); } catch { return; } // sin conexión: otro día
+      const nuevo = precioBusco(precios.get(claveVersion(b)));
+      await enOrden(async () => {
+        await almacen.poner('meta', 'busco', (await busco()).map((x) => (x.id === b.id ? { ...x, ...nuevo } : x)));
+      });
+    }
+  }
+
+  // Cartas cuyo precio ha cambiado entre las dos últimas consultas.
+  async function cambios() {
+    const filas = [];
+    for (const e of await almacen.todos('entradas')) {
+      if (e.gradeo) continue;
+      const c = cambio(await almacen.leer('precios', clavePrecio(e)));
+      if (c) filas.push({ id: e.id, nombre: e.nombre, nombreEs: e.nombreEs, numero: e.numero, clave: clavePrecio(e), ...c });
+    }
+    // La misma carta en dos estados comparte precio: se cuenta una vez.
+    return [...new Map(filas.map((f) => [f.clave, f])).values()];
+  }
+
   // ---------- Aciertos del escáner ----------
   const pendientes = new Map();
   let ultimoEscaneo = 0;
@@ -431,7 +496,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos() }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco() }
     };
   }
 
@@ -447,7 +512,10 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object')
       && (copia.meta.gradeadas === undefined || (Array.isArray(copia.meta.gradeadas)
         && copia.meta.gradeadas.every((g) => g && Number.isInteger(g.id) && g.carta && typeof g.carta.nombre === 'string'
-          && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))));
+          && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))))
+      && (copia.meta.busco === undefined || (Array.isArray(copia.meta.busco)
+        && copia.meta.busco.every((b) => b && Number.isInteger(b.id) && [b.cartaId, b.idioma, b.nombre].every(texto)
+          && (b.imagen == null || (texto(b.imagen) && b.imagen.startsWith(IMAGENES))))));
     if (!valida) {
       throw new ErrorCopia(copia?.formato === 1
         ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
@@ -463,6 +531,6 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, busco, apuntar, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

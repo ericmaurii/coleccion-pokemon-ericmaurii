@@ -32,6 +32,11 @@ const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
+  ['GET', /^\/api\/busco$/, () => nucleo.busco()],
+  ['POST', /^\/api\/busco$/, ({ body }) => nucleo.apuntar(body)],
+  ['PUT', /^\/api\/busco\/(\d+)$/, ({ p, body }) => nucleo.cambiarBusco(Number(p[0]), body)],
+  ['DELETE', /^\/api\/busco\/(\d+)$/, ({ p }) => nucleo.borrarBusco(Number(p[0]))],
+  ['GET', /^\/api\/cambios$/, () => nucleo.cambios()],
   ['GET', /^\/api\/vistos$/, () => nucleo.vistos()],
   ['PUT', /^\/api\/vistos$/, ({ body }) => nucleo.anotarVisto(body)],
   ['POST', /^\/api\/gradeadas\/actualizar$/, () => { nucleo.actualizarGradeadas(true); return {}; }],
@@ -117,7 +122,7 @@ let ultimoIntento = 0;
 function copiarSola() {
   if (!configurada() || Date.now() - ultimoIntento < 5 * 60 * 1000) return;
   ultimoIntento = Date.now();
-  subir(() => nucleo.copiaCompleta()).catch(() => {}); // el motivo se ve en Copias
+  subir(() => nucleo.copiaCompleta()).catch(() => window.dispatchEvent(new Event('copia-fallida')));
 }
 export const copiarAhora = () => subir(() => nucleo.copiaCompleta(), { reemplazar: true });
 

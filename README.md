@@ -82,6 +82,12 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 
 En **Copias** se puede conectar un repositorio **privado** propio con una clave de acceso limitada a él (permiso «Contents: Read and write»). La app guarda ahí `copia-coleccion.json` cuando algo cambia; el historial de Git conserva las versiones anteriores. No pisa sola una copia que no haya salido de ese móvil.
 
+## Listas
+
+- **Busco:** cartas que quieres, con el precio máximo que pagarías; se marcan cuando bajan hasta él.
+- **Para vender o cambiar:** las copias repetidas, con su valor, para enviar la lista.
+- **Qué ha cambiado** (en Precios): lo que más ha subido y bajado desde la consulta anterior.
+
 ## Mercado
 
 - **Cajas:** productos cerrados con el precio en euros de los ficheros que Cardmarket publica para descargar, renovados cada día. Compara hasta cuatro, por precio por sobre o frente a la tendencia.
