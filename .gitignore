@@ -1,0 +1,7 @@
+node_modules/
+# Todo lo personal (base de datos, imágenes, fotos) se queda en tu PC
+datos/
+fotos/
+*.db
+*.db-*
+*.csv
