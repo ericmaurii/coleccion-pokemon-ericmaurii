@@ -137,7 +137,9 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     }));
     if (!especies.length || !especies.every(Boolean)) return null;
     const coletilla = carta.name.match(/(V-UNION|VSTAR|VMAX|GX|EX|ex|V)$/)?.[1];
-    return [especies.join(' y '), coletilla].filter(Boolean).join(' ');
+    const region = [['ヒスイ', 'de Hisui'], ['アローラ', 'de Alola'], ['ガラル', 'de Galar'], ['パルデア', 'de Paldea']]
+      .find(([marca]) => carta.name.includes(marca))?.[1];
+    return [especies.join(' y '), region, coletilla].filter(Boolean).join(' ');
   }
 
   // Ficha completa de una carta. Las versiones salen de la respuesta en inglés (códigos fijos);
@@ -163,7 +165,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     };
     const [ingles, espanol] = await Promise.all([opcional('en'), opcional('es')]);
     const comun = espanol || carta;
-    const imagen = carta.image || ingles?.image || null;
+    const imagen = carta.image || ingles?.image || espanol?.image || null;
     // Los identificadores de colección son los mismos en occidente: no hace falta descargar la
     // lista de cada idioma (tarda) solo para la fecha y las siglas.
     const delSet = async (i) => (await colecciones(i)).find((c) => c.id === carta.set.id);
@@ -174,7 +176,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
       siglas: set?.siglas ?? null, totalColeccion: carta.set.cardCount?.official ?? null,
       rareza: comun.rarity && !['None', 'Ninguno', 'Ninguna'].includes(comun.rarity) ? comun.rarity : null,
       categoria: comun.category ?? null, tipos: comun.types || [],
-      imagen, imagenIdioma: imagen ? (carta.image ? fuente : 'en') : null,
+      imagen, imagenIdioma: imagen ? (carta.image ? fuente : ingles?.image ? 'en' : 'es') : null,
       // El precio de una occidental no vale para una japonesa: es otra carta.
       versiones: otraCarta ? sinPrecios(versionesDe(ingles || carta)) : versionesDe(ingles || carta)
     };

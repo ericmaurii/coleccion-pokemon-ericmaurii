@@ -37,6 +37,8 @@ function selector(valor, lista, atributos = {}) {
 
 // Las japonesas se enseñan con su nombre en español.
 const titulo = (c) => c.nombreEs || c.nombre;
+const avisoImagen = (c) =>
+  `No hay imagen en tu idioma: se muestra la de la carta en ${(opciones.idiomas[c.imagenIdioma] || 'inglés').toLowerCase()}.`;
 function imagenDeCarta(url, nombre, clase = '') {
   const caja = h('div', { class: `imagen ${clase}` }, h('span', {}, 'Sin imagen'));
   if (url) {
@@ -152,7 +154,7 @@ async function verCarta(id) {
     h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')),
     h('div', { class: 'ficha' },
       h('div', {}, imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande'),
-        c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.')),
+        c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, avisoImagen(c))),
       h('div', {},
         h('h1', {}, titulo(c)),
         c.nombreEs && h('p', { class: 'suave' }, c.nombre),
@@ -192,6 +194,11 @@ const busqueda = { idioma: 'es', texto: '', coleccion: '', numero: '', pagina: 1
 async function elegir(carta, escaneo) {
   const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
   ficha.nombreEs ||= carta.nombreEs;
+  // Muchas japonesas no tienen imagen: se usa la de la carta que habías encontrado.
+  const repuesto = carta.imagen ? carta : carta.original;
+  if (!ficha.imagen && repuesto?.imagen) {
+    Object.assign(ficha, { imagen: repuesto.imagen, imagenIdioma: repuesto.imagenEnIngles ? 'en' : repuesto.idioma || 'es', imagenPrestada: true });
+  }
   const { conocidas, otras } = ficha.versiones;
   const grupo = (titulo, lista) => lista.length > 0 && h('optgroup', { label: titulo },
     lista.map((v) => h('option', { value: v.clave }, v.etiqueta)));
@@ -219,7 +226,8 @@ async function elegir(carta, escaneo) {
     guardar.disabled = true;
     try {
       await api('/api/coleccion', { method: 'POST', body: {
-        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, nombreEs: ficha.nombreEs
+        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, nombreEs: ficha.nombreEs,
+        repuesto: ficha.imagenPrestada ? { imagen: ficha.imagen, idioma: ficha.imagenIdioma } : undefined
       } });
       dialogo.close();
       avisar(`Guardada: ${titulo(ficha)}`);
@@ -234,7 +242,7 @@ async function elegir(carta, escaneo) {
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
     ficha.prestada
       ? h('p', { class: 'suave' }, `TCGdex no tiene esta carta en ${opciones.idiomas[ficha.idioma].toLowerCase()}: se guarda en ese idioma con los datos en español o inglés.`)
-      : ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
+      : ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, avisoImagen(ficha)),
     h('div', { class: 'campos' },
       h('label', { class: 'ancho' }, 'Idioma de tu carta', lengua),
       h('label', { class: 'ancho' }, 'Variante', version),

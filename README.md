@@ -61,7 +61,7 @@ El PC tiene que seguir encendido y con la app abierta. No abras puertos en el ro
 
 ## Añadir a mano
 
-Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta. Después elige **Idioma de tu carta**. Si es japonesa, la app te enseña las versiones japonesas de ese Pokémon o ilustrador para que toques la tuya (o filtres por el número impreso): TCGdex las guarda aparte y muchas no tienen imagen ni precio. Si la tuya no sale, **No sale: japonesa con datos en español** la guarda como japonesa, con nombre e imagen en español y sin precio. Lo mismo con cualquier idioma que TCGdex no tenga para esa carta: se respeta el idioma que elijas. Las japonesas se enseñan en tu colección con el nombre en español.
+Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta. Después elige **Idioma de tu carta**. Si es japonesa, la app te enseña las versiones japonesas de ese Pokémon o ilustrador para que toques la tuya (o filtres por el número impreso): TCGdex las guarda aparte y muchas no tienen imagen ni precio. Si la tuya no sale, **No sale: japonesa con datos en español** la guarda como japonesa, con nombre e imagen en español y sin precio. Lo mismo con cualquier idioma que TCGdex no tenga para esa carta: se respeta el idioma que elijas. Si la japonesa no tiene imagen, se usa la de la carta que habías buscado. Las japonesas se enseñan en tu colección con el nombre en español.
 
 ## Escanear una carta
 

@@ -186,6 +186,7 @@ export function crearNucleo({ almacen, pedir }) {
     const id = previa?.id ?? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1;
     await almacen.poner('entradas', id, {
       ...nueva, id, nombreEs: nueva.nombreEs || previa?.nombreEs || '',
+      imagen: nueva.imagen || previa?.imagen || null, imagenIdioma: nueva.imagen ? nueva.imagenIdioma : previa?.imagenIdioma || null,
       cantidad: fijar || !previa ? cantidad : Math.min(previa.cantidad + cantidad, 9999),
       fechaAlta: fechaAlta || previa?.fechaAlta || new Date().toISOString()
     });
@@ -194,14 +195,18 @@ export function crearNucleo({ almacen, pedir }) {
     return id;
   }
 
-  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs }) {
+  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs, repuesto }) {
     exigir(Object.hasOwn(IDIOMAS, idioma) && CODIGOS.includes(estado), 'Datos no válidos.');
     cantidadValida(cantidad);
     const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
     // Entrenadores y energías japoneses no tienen número de Pokédex: vale el nombre de la
     // carta que se buscó antes de elegirlos.
     const buscado = idioma === 'ja' && typeof nombreEs === 'string' ? nombreEs.slice(0, 80) : '';
-    const id = await enOrden(() => guardarEntrada({ ...ficha, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad));
+    // Imagen de repuesto (de otro idioma) si la carta no tiene la suya: solo de TCGdex.
+    const prestada = !ficha.imagen && Object.hasOwn(IDIOMAS, repuesto?.idioma)
+      && String(repuesto.imagen).startsWith('https://assets.tcgdex.net/')
+      ? { imagen: repuesto.imagen, imagenIdioma: repuesto.idioma } : {};
+    const id = await enOrden(() => guardarEntrada({ ...ficha, ...prestada, nombreEs: ficha.nombreEs || buscado }, elegida, estado, cantidad));
     if (Number.isInteger(escaneo)) await confirmarEscaneo(escaneo, ficha.id);
     return ver(id);
   }
@@ -235,7 +240,8 @@ export function crearNucleo({ almacen, pedir }) {
       const version = igual || { tipo: actual.tipo, primeraEdicion: actual.primeraEdicion, extra: actual.extra, precio: null };
       const nombreEs = idioma === 'ja' ? laFicha.nombreEs || actual.nombreEs || actual.nombre : '';
       await almacen.borrar('entradas', id);
-      const nueva = await guardarEntrada({ ...laFicha, nombreEs }, version, estado, cantidad, { fechaAlta: actual.fechaAlta });
+      const imagen = laFicha.imagen ? {} : { imagen: actual.imagen, imagenIdioma: actual.imagenIdioma };
+      const nueva = await guardarEntrada({ ...laFicha, ...imagen, nombreEs }, version, estado, cantidad, { fechaAlta: actual.fechaAlta });
       return ver(nueva);
     }
     const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
