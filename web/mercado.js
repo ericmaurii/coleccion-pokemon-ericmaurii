@@ -2,6 +2,7 @@
 
 import { dinero, aEuros, simbolo, deDolares, hayDolar, avisoCambio } from './moneda.js';
 import { camposGradeo, etiquetaGradeo } from './gradeo.js';
+import { leerCodigo } from './codigo.js';
 
 // Empresas que gradean y dónde comprobar un certificado en su propia web.
 export const EMPRESAS = {
@@ -184,9 +185,31 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     const antiguas = await api('/api/gradeadas');
     const mias = (await api('/api/coleccion')).filter((c) => c.gradeo);
     const suma = (lista, campo) => (lista.length ? dinero(lista.reduce((n, c) => n + c.cantidad * c[campo], 0)) : 'sin anotar');
+    // Una funda que te encuentras (en una tienda, en internet…): leer el código y comprobarla.
+    const leido = h('div', {});
+    const mostrarFunda = (hallado) => {
+      const tuya = mias.find((c) => c.gradeo.certificado === hallado.certificado);
+      const casas = hallado.empresa ? [hallado.empresa] : ['PSA', 'CGC', 'BGS'];
+      leido.replaceChildren(h('div', { class: 'producto' },
+        h('strong', {}, `Certificado ${hallado.certificado}${hallado.empresa ? ` · ${hallado.empresa}` : ''}`),
+        tuya ? h('a', { href: `#/carta/${tuya.id}` }, `Es una de las tuyas: ${tuya.nombreEs || tuya.nombre}`) : h('span', { class: 'suave' }, 'No está en tu colección.'),
+        h('span', { class: 'suave' }, 'Abre la web de la empresa: allí salen la carta y la nota de ese número. Si no coinciden con la funda, desconfía.'),
+        h('div', { class: 'botones' }, casas.map((e) => enlace(EMPRESAS[e].comprobar(hallado.certificado), `Comprobar en ${e}`)),
+          h('a', { class: 'boton', href: '#/mercado/cartas' }, 'Ver cuánto vale'))));
+    };
+    const escanearFunda = h('button', { type: 'button', onclick: intentar(async () => {
+      const hallado = await leerCodigo({ h });
+      if (hallado) mostrarFunda(hallado);
+    }) }, '▥ Leer el código de una funda');
+    const aMano = h('input', { inputmode: 'numeric', maxlength: 14, placeholder: 'O escribe el n.º de certificado', 'aria-label': 'Número de certificado de una funda', onchange: () => {
+      const certificado = aMano.value.replace(/\s/g, '');
+      if (certificado) mostrarFunda({ empresa: '', certificado });
+    } });
+
     const nuevaClave = h('input', { type: 'password', autocomplete: 'off', placeholder: clave() ? 'Clave guardada' : 'Pega aquí tu clave', 'aria-label': 'Clave de PokemonPriceTracker' });
     return [h('h1', {}, 'Mercado'), pestanas('gradeadas'),
       h('p', {}, h('a', { class: 'boton principal', href: '#/mercado/cartas' }, 'Consultar el valor de una carta')),
+      h('p', {}, escanearFunda), aMano, leido,
       h('h2', {}, 'Mis cartas gradeadas'),
       mias.length ? h('p', {}, `Pagado ${suma(mias.filter((c) => c.pagado != null), 'pagado')} · valen ${suma(mias.filter((c) => c.precio != null), 'precio')}`)
         : h('p', { class: 'suave' }, 'Abre una carta de tu colección y di que está gradeada, o añádela desde «Cartas».'),

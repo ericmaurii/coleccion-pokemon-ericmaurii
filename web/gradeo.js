@@ -1,6 +1,7 @@
 // Campos para apuntar que una carta está gradeada: empresa, nota, certificado y lo que vale.
 import { EMPRESAS } from './mercado.js';
 import { deDolares, hayDolar } from './moneda.js';
+import { leerCodigo } from './codigo.js';
 
 export function camposGradeo({ h, previo, traerPsa }) {
   const empresa = h('select', {}, h('option', { value: '' }, 'No, está sin gradear'),
@@ -24,6 +25,13 @@ export function camposGradeo({ h, previo, traerPsa }) {
       }
     } catch (error) { info.textContent = error.message; } finally { boton.disabled = false; }
   } }, 'Traer precio PSA');
+  const leer = h('button', { type: 'button', onclick: async () => {
+    const hallado = await leerCodigo({ h, donde: leer.closest('dialog') || document.body });
+    if (!hallado) return;
+    certificado.value = hallado.certificado;
+    if (hallado.empresa) { empresa.value = hallado.empresa; pintar(); }
+    info.textContent = `Certificado ${hallado.certificado} leído.${hallado.empresa ? '' : ' Elige la empresa.'} La nota escríbela como sale en la etiqueta.`;
+  } }, '▥ Leer código de la funda');
   const caja = h('div', {},
     h('div', { class: 'campos' }, h('label', {}, 'Nota', nota), h('label', {}, 'N.º de certificado', certificado),
       h('label', { class: 'ancho' }, 'Valor gradeada (€)', valor)), boton, info);
@@ -37,7 +45,7 @@ export function camposGradeo({ h, previo, traerPsa }) {
   empresa.addEventListener('change', pintar);
   pintar();
   return {
-    nodo: h('div', {}, h('label', {}, '¿Está gradeada?', empresa), caja),
+    nodo: h('div', {}, h('label', {}, '¿Está gradeada?', empresa), leer, caja),
     leer: () => (empresa.value ? {
       empresa: empresa.value, nota: Number(nota.value), certificado: certificado.value.trim(),
       valor: valor.value === '' ? null : Number(valor.value), origen

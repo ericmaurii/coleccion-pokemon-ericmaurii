@@ -1,3 +1,4 @@
+import { interpretar } from '../web/codigo.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { juntar, leerCambio } from '../herramientas/crear-mercado.js';
@@ -21,4 +22,11 @@ test('lee el cambio del BCE', () => {
   assert.deepEqual(leerCambio("<Cube time='2026-01-02'><Cube currency='USD' rate='1.1'/><Cube currency='GBP' rate='0.8'/>"),
     { fecha: '2026-01-02', tasas: { USD: 1.1, GBP: 0.8 } });
   assert.equal(leerCambio('<html>error</html>'), null);
+});
+
+test('saca empresa y certificado del código de una funda', () => {
+  assert.deepEqual(interpretar('https://www.psacard.com/cert/12345678/psa'), { empresa: 'PSA', certificado: '12345678' });
+  assert.deepEqual(interpretar('https://www.cgccards.com/certlookup/4123456001/'), { empresa: 'CGC', certificado: '4123456001' });
+  assert.deepEqual(interpretar('0087654321'), { empresa: '', certificado: '0087654321' });
+  assert.equal(interpretar('hola'), null);
 });

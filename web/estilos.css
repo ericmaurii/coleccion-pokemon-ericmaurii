@@ -141,3 +141,4 @@ progress { grid-column: 1 / -1; width: 100%; height: 10px; accent-color: var(--a
 #vista textarea { width: 100%; }
 .campos[hidden], div[hidden] > .campos { display: none; }
 #vista textarea, dialog textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 10px; }
+dialog .vivo { z-index: 50; }

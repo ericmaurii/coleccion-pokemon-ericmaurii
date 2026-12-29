@@ -16,7 +16,7 @@ const copiar = (origen, destino) => {
 const modulos = (...p) => de('node_modules', ...p);
 
 fs.rmSync(sitio, { recursive: true, force: true });
-for (const f of ['estilos.css', 'app.js', 'vivo.js', 'mercado.js', 'moneda.js', 'gradeo.js']) copiar(de('web', f), a(f));
+for (const f of ['estilos.css', 'app.js', 'vivo.js', 'mercado.js', 'moneda.js', 'gradeo.js', 'codigo.js']) copiar(de('web', f), a(f));
 copiar(de('comun'), a('comun'));
 for (const f of ['almacen.js', 'nucleo.js', 'escaner.js', 'trabajador.js', 'api.js']) copiar(de('movil', f), a('movil', f));
 fs.writeFileSync(a('api.js'), "export * from './movil/api.js';\n");
@@ -48,6 +48,10 @@ for (const f of fs.readdirSync(modulos('tesseract.js-core')).filter((n) => /lstm
   copiar(modulos('tesseract.js-core', f), a('vendor', 'tesseract-core', f));
 }
 for (const i of ['spa', 'eng']) copiar(modulos('@tesseract.js-data', i, '4.0.0_best_int', `${i}.traineddata.gz`), a('vendor', 'idiomas', `${i}.traineddata.gz`));
+
+// Lector de códigos de barras de las fundas (aparte del escáner, para no volver a bajar este).
+copiar(modulos('zxing-wasm', 'dist', 'iife', 'reader', 'index.js'), a('codigo', 'lector.js'));
+copiar(modulos('zxing-wasm', 'dist', 'reader', 'zxing_reader.wasm'), a('codigo', 'zxing_reader.wasm'));
 
 const modelo = de('datos', 'modelo', 'Xenova', 'dinov2-small');
 if (!fs.existsSync(modelo)) throw new Error('Falta el modelo: ejecuta antes "npm run indice".');

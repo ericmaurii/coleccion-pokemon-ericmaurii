@@ -73,6 +73,7 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 
 ## Gradeo y moneda
 
+- **Código de la funda:** con la cámara o una foto se lee el QR o código de barras, se rellena el certificado y se abre la comprobación en la web de la empresa.
 - Cada carta de tu colección puede marcarse como gradeada (empresa, nota, certificado y valor), con lo que pagaste y notas. Una gradeada cuenta por su valor como gradeada; sin él, «sin precio».
 - En la cabecera se elige la moneda (euros, dólares, libras…), al cambio oficial del BCE. Lo que escribes se guarda en euros.
 
