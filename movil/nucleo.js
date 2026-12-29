@@ -113,24 +113,30 @@ export function crearNucleo({ almacen, pedir }) {
     }
     Object.assign(estadoPrecios, { hechas: 0, total: porCarta.size, fallos: 0 });
     if (!porCarta.size) return;
+    // Seis a la vez: con cientos de cartas, de una en una tardaba minutos.
     let seguidos = 0;
-    for (const entradas of porCarta.values()) {
-      try {
-        const { idioma, cartaId } = entradas[0];
-        const ruta = (i) => `/${i}/cards/${encodeURIComponent(cartaId)}`;
-        const carta = (idioma !== 'ja' && await pedir(ruta('en'))) || await pedir(ruta(idioma));
-        const { conocidas, otras } = carta ? versionesDe(carta) : { conocidas: [], otras: [] };
-        const nuevas = new Map([...conocidas, ...otras].map((v) => [v.clave, v]));
-        for (const e of entradas) {
-          await enOrden(() => guardarPrecio(clavePrecio(e), nuevas.get([e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|'))?.precio));
+    const cola = [...porCarta.values()];
+    let siguiente = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (siguiente < cola.length && seguidos < 5) { // cinco fallos seguidos: no hay conexión
+        const entradas = cola[siguiente++];
+        try {
+          const { idioma, cartaId } = entradas[0];
+          const ruta = (i) => `/${i}/cards/${encodeURIComponent(cartaId)}`;
+          const carta = (idioma !== 'ja' && await pedir(ruta('en'))) || await pedir(ruta(idioma));
+          const { conocidas, otras } = carta ? versionesDe(carta) : { conocidas: [], otras: [] };
+          const nuevas = new Map([...conocidas, ...otras].map((v) => [v.clave, v]));
+          for (const e of entradas) {
+            await enOrden(() => guardarPrecio(clavePrecio(e), nuevas.get([e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|'))?.precio));
+          }
+          seguidos = 0;
+        } catch {
+          estadoPrecios.fallos++;
+          seguidos++;
         }
-        seguidos = 0;
-      } catch {
-        estadoPrecios.fallos++;
-        if (++seguidos >= 5) break;
+        estadoPrecios.hechas++;
       }
-      estadoPrecios.hechas++;
-    }
+    }));
     await enOrden(anotarValor);
     if (estadoPrecios.fallos < porCarta.size) await almacen.poner('meta', 'ultima', new Date().toISOString());
   }

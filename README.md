@@ -67,6 +67,7 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 
 - **Errores:** «Mal escaneada: repetir» descarta lo leído; «Deshacer» quita la última carta guardada.
 - **Tanda:** arriba del escáner puedes fijar el idioma de todas las cartas que vas a pasar. Con japonés, si hay una sola japonesa del mismo Pokémon, dibujante y fecha, se propone directamente.
+- **Repetidas:** filtro y orden por copias; al añadir una que ya tienes, se avisa. En **Precios**, tus 10 más valiosas.
 - **Progreso por colección:** desde **Colección**, cuántas tienes de cada una, cuáles faltan y (a petición) lo que cuestan.
 - **Aviso de copia:** con 5 cartas nuevas sin copia, o alguna de hace más de una semana, la app te lo recuerda.
 

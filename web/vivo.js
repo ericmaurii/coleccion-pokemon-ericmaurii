@@ -18,7 +18,7 @@ function pareceCarta(esquinas, ancho, alto) {
   return proporcion > 0.63 && proporcion < 0.82 && area > ancho * alto * 0.08;
 }
 
-export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa, completar, datosExtra }) {
+export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa, completar, datosExtra, yaTengo }) {
   const idioma = elegido === 'ja' ? 'es' : elegido; // las japonesas no se reconocen
   let flujo;
   try {
@@ -223,6 +223,8 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       estado.value = localStorage.getItem('estado') || 'NM';
       const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1, 'aria-label': 'Cantidad' });
       const precio = h('strong', {});
+      const tengo = h('p', { class: 'ya-tienes', hidden: true });
+      api('/api/coleccion').then((c) => { tengo.textContent = yaTengo(c, ficha); tengo.hidden = !tengo.textContent; }).catch(() => {});
       const pintarPrecio = () => {
         const v = [...conocidas, ...resto].find((x) => x.clave === version.value);
         precio.textContent = v?.precio ? euros(v.precio.trend) : 'sin precio';
@@ -252,6 +254,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
           h('div', {}, h('h2', {}, ficha.nombre),
             h('div', { class: 'suave' }, `${ficha.coleccion} · ${ficha.numero}/${ficha.totalColeccion ?? '?'}`),
             precio)),
+        tengo,
         aviso,
         ficha.idioma === 'ja' && !ficha.prestada && h('p', { class: 'suave' }, `Japonesa ${ficha.numero}/${ficha.totalColeccion ?? '?'}: compara el número de abajo. `,
           h('button', { type: 'button', onclick: async () => { await japonesa(carta, r.escaneo, guardada); if (abierto) seguir('Pon la siguiente carta.'); } }, 'Otra japonesa')),
