@@ -107,7 +107,8 @@ export const descarga = (que) => ({
 const VERSION = '__FECHA__';
 export const textoCopias = () => {
   const ultima = localStorage.getItem('ultimaCopia');
-  return `Versión de la app: ${VERSION}. ` + 'Tu colección está guardada solo en este móvil. Si lo pierdes o borras los datos del navegador, la única forma de recuperarla es una copia completa: descárgala a menudo y guárdala fuera del móvil. '
+  return `Versión de la app: ${VERSION}. ` + (configurada() ? 'Tu colección está en este móvil y se copia sola a GitHub. '
+      : 'Tu colección está guardada solo en este móvil. Si lo pierdes o borras los datos del navegador, necesitarás una copia: conecta GitHub aquí abajo o descarga una completa a menudo. ')
     + (ultima ? `Última copia descargada: ${new Date(`${ultima}T12:00:00`).toLocaleDateString('es-ES')}.` : 'Todavía no has descargado ninguna.');
 };
 
