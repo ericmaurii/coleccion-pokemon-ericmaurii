@@ -22,6 +22,7 @@ const escaner = crearEscaner(nucleo);
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS })],
   ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
+  ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],
   ['GET', /^\/api\/buscar$/, ({ q }) => nucleo.buscar({ ...q, pagina: Number(q.pagina) || 1 })],
   ['GET', /^\/api\/cartas\/([^/]+)\/([^/]+)$/, async ({ p }) => {
     const ficha = await nucleo.ficha(p[0], decodeURIComponent(p[1]));

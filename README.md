@@ -59,6 +59,10 @@ Se actualizan solos cada 7 días (puedes cambiarlo en la pestaña **Precios**, d
 
 El PC tiene que seguir encendido y con la app abierta. No abras puertos en el router: la app no tiene contraseña.
 
+## Añadir a mano
+
+Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta. Después elige **Idioma de tu carta**. Si es japonesa, la app te enseña las versiones japonesas de ese Pokémon o ilustrador para que toques la tuya (o filtres por el número impreso): TCGdex las guarda aparte y muchas no tienen imagen ni precio.
+
 ## Escanear una carta
 
 **En el móvil:** en **Añadir**, pulsa **📷 Escanear** y ve poniendo cartas delante de la cámara. La app detecta la carta, la reconoce y lee su idioma sola; tú solo compruebas y pulsas **✓ Guardar** (nunca guarda nada sin ese toque). Después pon la siguiente. Si no consigue leer el idioma, usa el elegido en **Añadir** y te avisa. Si no dispara sola, pulsa **Capturar ya**.

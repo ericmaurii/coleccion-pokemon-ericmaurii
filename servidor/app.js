@@ -57,6 +57,10 @@ export function crearApp({ datos, pedir = crearTcgdex(), escaner: escanerPropio 
     res.json(await catalogo.colecciones(idiomaValido(req.query.idioma)));
   });
 
+  app.get('/api/japonesas', async (req, res) => {
+    res.json(await catalogo.japonesas(texto(req.query.id, 60)));
+  });
+
   app.get('/api/buscar', async (req, res) => {
     res.json(await catalogo.buscar({
       idioma: idiomaValido(req.query.idioma),

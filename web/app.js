@@ -182,7 +182,8 @@ async function verCarta(id) {
 }
 
 // ---------- Añadir ----------
-const busqueda = { idioma: localStorage.getItem('idioma') || 'es', texto: '', coleccion: '', numero: '', pagina: 1, resultado: null };
+// Se busca siempre en español; el idioma de la carta se elige al añadirla.
+const busqueda = { idioma: 'es', texto: '', coleccion: '', numero: '', pagina: 1, resultado: null };
 
 async function elegir(carta, escaneo) {
   const ficha = await api(`/api/cartas/${carta.idioma || busqueda.idioma}/${encodeURIComponent(carta.id)}`);
@@ -193,6 +194,22 @@ async function elegir(carta, escaneo) {
   const estado = selector('NM', opciones.estados.map(([v, n, d]) => [v, `${n}: ${d}`]));
   const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1 });
   const guardar = h('button', { class: 'principal' }, 'Guardar en mi colección');
+  const lengua = selector(ficha.idioma, Object.entries(opciones.idiomas), { onchange: intentar(async () => {
+    const nueva = lengua.value;
+    lengua.disabled = guardar.disabled = true; // que no se guarde a medio cambiar
+    avisar(`Cargando en ${opciones.idiomas[nueva].toLowerCase()}…`);
+    try {
+      if (nueva === 'ja') await elegirJaponesa(carta, escaneo);
+      else await elegir({ ...carta, idioma: nueva }, escaneo);
+    } catch (error) {
+      lengua.value = ficha.idioma;
+      throw error;
+    } finally {
+      lengua.disabled = guardar.disabled = false;
+    }
+  }) });
+  // Una ficha japonesa tiene otro identificador: desde ella no se puede saltar a otro idioma.
+  lengua.disabled = ficha.idioma === 'ja';
 
   dialogo.replaceChildren(h('form', { onsubmit: intentar(async (ev) => {
     ev.preventDefault();
@@ -213,6 +230,7 @@ async function elegir(carta, escaneo) {
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
     ficha.imagen && ficha.imagenIdioma !== ficha.idioma && h('p', { class: 'suave' }, 'No hay imagen en tu idioma: se muestra la inglesa.'),
     h('div', { class: 'campos' },
+      h('label', { class: 'ancho' }, 'Idioma de tu carta', lengua),
       h('label', { class: 'ancho' }, 'Variante', version),
       h('label', { class: 'ancho' }, 'Estado', estado),
       h('label', {}, 'Cantidad', cantidad)),
@@ -225,7 +243,33 @@ async function elegir(carta, escaneo) {
   };
   version.addEventListener('change', pintarPrecio);
   pintarPrecio();
-  dialogo.showModal();
+  if (!dialogo.open) dialogo.showModal();
+  dialogo.scrollTop = 0;
+}
+
+// La japonesa se elige por el dibujo o por el número impreso, sin escribir en japonés.
+async function elegirJaponesa(carta, escaneo) {
+  avisar('Buscando las versiones japonesas… (la primera vez tarda)');
+  const { cartas } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
+  if (!cartas.length) throw new Error('No encuentro ninguna versión japonesa de esta carta.');
+  const rejilla = h('div', { class: 'rejilla' });
+  const pintar = (numero = '') => {
+    const limpio = (t) => String(t).replace(/^0+/, '').toLowerCase();
+    const visibles = cartas.filter((c) => !numero.trim() || limpio(c.numero) === limpio(numero.split('/')[0].trim()));
+    rejilla.replaceChildren(...visibles.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir(c, escaneo)) },
+      imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
+      h('strong', {}, `${c.numero}/${c.totalColeccion ?? '?'}`),
+      h('span', { class: 'suave' }, c.coleccion))));
+    if (!visibles.length) rejilla.replaceChildren(h('p', { class: 'suave' }, 'Ninguna tiene ese número.'));
+  };
+  pintar();
+  dialogo.replaceChildren(
+    h('h1', {}, '¿Cuál es la tuya?'),
+    h('p', { class: 'suave' }, 'Toca la que tenga tu mismo dibujo. Muchas no tienen imagen: escribe el número de abajo de tu carta.'),
+    h('input', { inputmode: 'numeric', placeholder: 'Número, por ejemplo 006', 'aria-label': 'Número de tu carta', oninput: (ev) => pintar(ev.target.value) }),
+    rejilla,
+    h('div', { class: 'botones' }, h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar')));
+  if (!dialogo.open) dialogo.showModal();
   dialogo.scrollTop = 0;
 }
 
@@ -250,7 +294,7 @@ async function verAnadir() {
   function pintar() {
     const r = busqueda.resultado;
     if (!r) return resultados.replaceChildren();
-    if (!r.total) return resultados.replaceChildren(h('p', { class: 'suave' }, 'No hay ninguna carta así. Revisa el idioma, la colección o el número.'));
+    if (!r.total) return resultados.replaceChildren(h('p', { class: 'suave' }, 'No hay ninguna carta así. Revisa el nombre, la colección o el número.'));
     resultados.replaceChildren(
       h('p', { class: 'suave' }, `${r.total} ${r.total === 1 ? 'resultado' : 'resultados'}. Toca tu carta.`),
       h('div', { class: 'rejilla' }, r.cartas.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(async () => {
@@ -286,13 +330,6 @@ async function verAnadir() {
     clearTimeout(espera);
     espera = setTimeout(buscar, 400);
   };
-  const idioma = selector(busqueda.idioma, Object.entries(opciones.idiomas), { onchange: intentar(async (ev) => {
-    Object.assign(busqueda, { idioma: ev.target.value, coleccion: '', resultado: null });
-    localStorage.setItem('idioma', busqueda.idioma);
-    await cargarColecciones();
-    await buscar();
-  }) });
-
   pintar();
   cargarColecciones().catch((error) => avisar(error.message));
   const boton = (titulo, camara, clase) => {
@@ -317,8 +354,7 @@ async function verAnadir() {
     await tablaAciertos().catch(() => ''),
     h('form', { onsubmit: (ev) => { ev.preventDefault(); clearTimeout(espera); buscar(); } },
       h('div', { class: 'campos' },
-        h('label', {}, 'Idioma de tu carta', idioma),
-        h('label', { class: 'ancho' }, 'Nombre (o número como 025/165)', h('input', { type: 'search', value: busqueda.texto, oninput: escribir('texto') })),
+        h('label', { class: 'ancho' }, 'Nombre en español (o número como 025/165)', h('input', { type: 'search', value: busqueda.texto, oninput: escribir('texto') })),
         h('label', {}, 'Colección', coleccion),
         h('label', {}, 'Número', h('input', { value: busqueda.numero, placeholder: '25', oninput: escribir('numero') }))),
       h('button', { hidden: true })),
