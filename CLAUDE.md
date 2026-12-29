@@ -1,6 +1,10 @@
 # Colección Pokémon: normas para Claude
 
-App personal de colección de cartas. Node 24 + Express + `node:sqlite`; web sin compilación en `web/`, pensada primero para móvil. Se ejecuta en el Windows del usuario y se abre por la wifi de casa.
+App personal de colección de cartas. La versión principal funciona **sola en el móvil** (la pidió para usarla sin PC): web en GitHub Pages con los datos en IndexedDB. Se conserva la versión de PC (Node 24 + Express + `node:sqlite`) hasta que confirme que la del móvil le funciona.
+
+- `web/` pantallas compartidas; `web/api.js` (PC) y `movil/api.js` (móvil) son lo único que cambia.
+- `comun/` lógica compartida; `movil/` datos y escáner en el navegador; `servidor/` el PC.
+- `npm run sitio` genera `sitio/`; `.github/workflows/web.yml` la publica. Las librerías se sirven desde la propia web, sin llamar a terceros (solo a TCGdex).
 
 ## Cómo trabajar
 - Escribe en **español** y en **lenguaje llano**: el usuario no es programador y está empezando con las cartas; explica los términos.

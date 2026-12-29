@@ -1,0 +1,305 @@
+// Todo lo que en la versión de PC hace el servidor, sin pantalla: se puede probar aparte.
+import { IDIOMAS, ESTADOS, DIA, hoy, redondear } from '../comun/utiles.js';
+import { crearBusqueda, descargarColecciones } from '../comun/busqueda.js';
+import { versionesDe, etiquetaVersion } from '../comun/versiones.js';
+import { ErrorCopia, escribirCsv, leerCsv } from '../comun/csv.js';
+
+const CODIGOS = ESTADOS.map(([c]) => c);
+const IMAGENES = 'https://assets.tcgdex.net/';
+
+export class ErrorDatos extends Error {}
+const exigir = (condicion, mensaje) => { if (!condicion) throw new ErrorDatos(mensaje); };
+const cantidadValida = (n) => { exigir(Number.isInteger(n) && n >= 1 && n <= 9999, 'La cantidad debe estar entre 1 y 9999.'); return n; };
+
+export function crearNucleo({ almacen, pedir }) {
+  // Los cambios se hacen de uno en uno para que dos toques seguidos no se pisen.
+  let cola = Promise.resolve();
+  const enOrden = (funcion) => {
+    const tarea = cola.then(funcion);
+    cola = tarea.catch(() => {});
+    return tarea;
+  };
+  const meta = async (clave, defecto) => (await almacen.leer('meta', clave)) ?? defecto;
+
+  // Copia local del catálogo; si no hay conexión se usa la anterior.
+  const enCurso = new Map();
+  function guardado(clave, caduca, descargar) {
+    if (!enCurso.has(clave)) {
+      enCurso.set(clave, (async () => {
+        const copia = await almacen.leer('catalogo', clave);
+        if (copia && Date.now() - copia.fecha < caduca) return copia.datos;
+        try {
+          const datos = await descargar();
+          await almacen.poner('catalogo', clave, { fecha: Date.now(), datos });
+          return datos;
+        } catch (error) {
+          if (copia) return copia.datos;
+          throw error;
+        }
+      })().finally(() => enCurso.delete(clave)));
+    }
+    return enCurso.get(clave);
+  }
+  const colecciones = (idioma) => guardado(`colecciones-${idioma}`, 7 * DIA, () => descargarColecciones(pedir, idioma));
+  const lista = (idioma) => guardado(`cartas-${idioma}`, DIA, async () => (await pedir(`/${idioma}/cards`)) || []);
+  const busqueda = crearBusqueda({ pedir, colecciones, lista });
+
+  // ---------- Precios ----------
+  const clavePrecio = (e) => [e.idioma, e.cartaId, e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|');
+
+  async function guardarPrecio(clave, precio, ahora = new Date()) {
+    const registro = (await almacen.leer('precios', clave)) || { dias: {} };
+    registro.consultado = ahora.toISOString();
+    registro.dias[hoy(ahora)] = {
+      fechaPrecio: precio?.dia ?? null, trend: precio?.trend ?? null, low: precio?.low ?? null,
+      avg30: precio?.avg30 ?? null, compartido: Boolean(precio?.compartido)
+    };
+    await almacen.poner('precios', clave, registro);
+  }
+  const ultimo = (registro) => {
+    const dia = Object.keys(registro?.dias || {}).sort().at(-1);
+    return dia ? { dia, ...registro.dias[dia] } : null;
+  };
+
+  async function presentar(e) {
+    const p = ultimo(await almacen.leer('precios', clavePrecio(e)));
+    return {
+      ...e, version: etiquetaVersion(e), tieneImagen: Boolean(e.imagen),
+      precio: p?.trend ?? null, precioFecha: p?.fechaPrecio ?? null, precioConsultado: p?.dia ?? null,
+      precioDesde: p?.low ?? null, precioMedia30: p?.avg30 ?? null, precioCompartido: Boolean(p?.compartido)
+    };
+  }
+  const listar = async () => (await Promise.all((await almacen.todos('entradas')).map(presentar)))
+    .sort((a, b) => b.fechaAlta.localeCompare(a.fechaAlta) || b.id - a.id);
+  const ver = async (id) => {
+    const e = await almacen.leer('entradas', id);
+    exigir(e, 'Esa carta ya no está en tu colección.');
+    return presentar(e);
+  };
+
+  async function anotarValor() {
+    const cartas = await listar();
+    const valor = await meta('valor', {});
+    valor[hoy()] = {
+      total: redondear(cartas.reduce((n, c) => n + c.cantidad * (c.precio ?? 0), 0)),
+      conPrecio: cartas.reduce((n, c) => n + (c.precio == null ? 0 : c.cantidad), 0),
+      sinPrecio: cartas.reduce((n, c) => n + (c.precio == null ? c.cantidad : 0), 0)
+    };
+    await almacen.poner('meta', 'valor', valor);
+  }
+
+  const estadoPrecios = { enCurso: false, hechas: 0, total: 0, fallos: 0 };
+  let tarea = null;
+  async function recorrer(todas) {
+    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
+    const porCarta = new Map();
+    for (const e of await almacen.todos('entradas')) {
+      const registro = await almacen.leer('precios', clavePrecio(e));
+      if (!todas && registro && registro.consultado >= limite) continue;
+      const clave = `${e.idioma}/${e.cartaId}`;
+      porCarta.set(clave, [...(porCarta.get(clave) || []), e]);
+    }
+    Object.assign(estadoPrecios, { hechas: 0, total: porCarta.size, fallos: 0 });
+    if (!porCarta.size) return;
+    let seguidos = 0;
+    for (const entradas of porCarta.values()) {
+      try {
+        const { idioma, cartaId } = entradas[0];
+        const ruta = (i) => `/${i}/cards/${encodeURIComponent(cartaId)}`;
+        const carta = (idioma !== 'ja' && await pedir(ruta('en'))) || await pedir(ruta(idioma));
+        const { conocidas, otras } = carta ? versionesDe(carta) : { conocidas: [], otras: [] };
+        const nuevas = new Map([...conocidas, ...otras].map((v) => [v.clave, v]));
+        for (const e of entradas) {
+          await enOrden(() => guardarPrecio(clavePrecio(e), nuevas.get([e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|'))?.precio));
+        }
+        seguidos = 0;
+      } catch {
+        estadoPrecios.fallos++;
+        if (++seguidos >= 5) break;
+      }
+      estadoPrecios.hechas++;
+    }
+    await enOrden(anotarValor);
+    if (estadoPrecios.fallos < porCarta.size) await almacen.poner('meta', 'ultima', new Date().toISOString());
+  }
+  function actualizar({ todas = false } = {}) {
+    if (!tarea) {
+      estadoPrecios.enCurso = true;
+      tarea = recorrer(todas)
+        .catch((error) => console.error('No se pudieron actualizar los precios:', error))
+        .finally(() => { estadoPrecios.enCurso = false; tarea = null; });
+    }
+    return tarea;
+  }
+  async function resumenPrecios() {
+    const valor = await meta('valor', {});
+    return {
+      ...estadoPrecios, dias: await meta('dias', 7), ultima: await meta('ultima', null),
+      historial: Object.keys(valor).sort().map((dia) => ({ dia, ...valor[dia] }))
+    };
+  }
+  async function cambiarDias(n) {
+    exigir(Number.isInteger(n) && n >= 1 && n <= 90, 'Los días deben estar entre 1 y 90.');
+    await almacen.poner('meta', 'dias', n);
+    actualizar();
+    return resumenPrecios();
+  }
+  async function historialDe(id) {
+    const e = await almacen.leer('entradas', id);
+    const registro = e && await almacen.leer('precios', clavePrecio(e));
+    return Object.keys(registro?.dias || {}).sort().map((dia) => ({ dia, trend: registro.dias[dia].trend }));
+  }
+
+  // ---------- Colección ----------
+  const misma = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado;
+
+  async function fichaYVersion(idioma, cartaId, elegir) {
+    const ficha = await busqueda.ficha(idioma, cartaId);
+    exigir(ficha, 'No se encontró esa carta en ese idioma.');
+    const version = [...ficha.versiones.conocidas, ...ficha.versiones.otras].find(elegir);
+    exigir(version, 'Versión no válida para esta carta.');
+    return { ficha, version };
+  }
+
+  async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta } = {}) {
+    const entradas = await almacen.todos('entradas');
+    const nueva = {
+      cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, numero: String(ficha.numero),
+      coleccionId: ficha.coleccionId, coleccion: ficha.coleccion, coleccionFecha: ficha.coleccionFecha,
+      rareza: ficha.rareza, categoria: ficha.categoria, tipos: ficha.tipos,
+      imagen: ficha.imagen, imagenIdioma: ficha.imagenIdioma,
+      tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, estado
+    };
+    const previa = entradas.find((e) => misma(e, nueva));
+    const id = previa?.id ?? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1;
+    await almacen.poner('entradas', id, {
+      ...nueva, id,
+      cantidad: fijar || !previa ? cantidad : Math.min(previa.cantidad + cantidad, 9999),
+      fechaAlta: fechaAlta || previa?.fechaAlta || new Date().toISOString()
+    });
+    await guardarPrecio(clavePrecio(nueva), version.precio);
+    await anotarValor();
+    return id;
+  }
+
+  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo }) {
+    exigir(Object.hasOwn(IDIOMAS, idioma) && CODIGOS.includes(estado), 'Datos no válidos.');
+    cantidadValida(cantidad);
+    const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
+    const id = await enOrden(() => guardarEntrada(ficha, elegida, estado, cantidad));
+    if (Number.isInteger(escaneo)) await confirmarEscaneo(escaneo, ficha.id);
+    return ver(id);
+  }
+
+  const cambiar = (id, { estado, cantidad }) => enOrden(async () => {
+    exigir(CODIGOS.includes(estado), 'Estado no válido.');
+    cantidadValida(cantidad);
+    const actual = await almacen.leer('entradas', id);
+    exigir(actual, 'Esa carta ya no está en tu colección.');
+    const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
+    if (gemela) {
+      await almacen.poner('entradas', gemela.id, { ...gemela, cantidad: Math.min(gemela.cantidad + cantidad, 9999) });
+      await almacen.borrar('entradas', id);
+    } else {
+      await almacen.poner('entradas', id, { ...actual, estado, cantidad });
+    }
+    await anotarValor();
+    return ver(gemela?.id ?? id);
+  });
+
+  const borrar = (id) => enOrden(async () => {
+    exigir(await almacen.leer('entradas', id), 'Esa carta ya no está en tu colección.');
+    await almacen.borrar('entradas', id);
+    await anotarValor();
+    return { borrada: true };
+  });
+
+  // ---------- Aciertos del escáner ----------
+  const pendientes = new Map();
+  let ultimoEscaneo = 0;
+  function apuntarPropuesta(metodos) {
+    pendientes.set(++ultimoEscaneo, metodos);
+    pendientes.delete(ultimoEscaneo - 20);
+    return ultimoEscaneo;
+  }
+  async function confirmarEscaneo(escaneo, cartaId) {
+    const metodos = pendientes.get(escaneo);
+    if (!metodos) return;
+    pendientes.delete(escaneo);
+    const puesto = (m) => metodos[m].indexOf(cartaId) + 1 || null;
+    await almacen.poner('meta', 'escaneos', [...await meta('escaneos', []),
+      { fecha: new Date().toISOString(), cartaId, texto: puesto('texto'), imagen: puesto('imagen'), combinado: puesto('combinado') }]);
+  }
+  async function aciertos() {
+    const filas = await meta('escaneos', []);
+    const de = (m) => ({
+      primera: filas.filter((f) => f[m] === 1).length,
+      entreTres: filas.filter((f) => f[m] !== null && f[m] <= 3).length
+    });
+    return { total: filas.length, texto: de('texto'), imagen: de('imagen'), combinado: de('combinado') };
+  }
+
+  // ---------- Copias ----------
+  const csv = async () => escribirCsv(await listar());
+
+  async function importarCsv(texto) {
+    const filas = leerCsv(texto);
+    if (!filas.length || !('id_carta' in filas[0])) throw new ErrorCopia('No parece un CSV exportado por esta app (falta la columna id_carta).');
+    if (filas.length > 5000) throw new ErrorCopia('Demasiadas filas (máximo 5000).');
+    let importadas = 0;
+    const errores = [];
+    for (const [i, f] of filas.entries()) {
+      try {
+        const cantidad = cantidadValida(Number(f.cantidad));
+        exigir(Object.hasOwn(IDIOMAS, f.idioma), 'idioma desconocido');
+        exigir(CODIGOS.includes(f.estado), 'estado desconocido');
+        exigir(f.id_carta && f.id_carta.length <= 60, 'falta la carta');
+        const { ficha, version } = await fichaYVersion(f.idioma, f.id_carta, (v) =>
+          v.tipo === f.tipo && v.primeraEdicion === (f.primera_edicion === 'si') && v.extra === (f.detalle || ''));
+        const fechaAlta = Number.isNaN(Date.parse(f.fecha_alta)) ? undefined : new Date(f.fecha_alta).toISOString();
+        await enOrden(() => guardarEntrada(ficha, version, f.estado, cantidad, { fijar: true, fechaAlta }));
+        importadas++;
+      } catch (error) {
+        errores.push(`Línea ${i + 2}: ${error.message}`);
+      }
+    }
+    return { importadas, errores: errores.slice(0, 20), fallidas: errores.length };
+  }
+
+  async function copiaCompleta() {
+    const precios = {};
+    for (const clave of await almacen.claves('precios')) precios[clave] = await almacen.leer('precios', clave);
+    return {
+      app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
+      entradas: await almacen.todos('entradas'), precios,
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []) }
+    };
+  }
+
+  const restaurar = (copia) => enOrden(async () => {
+    const texto = (v) => typeof v === 'string';
+    const valida = copia?.app === 'coleccion-pokemon' && copia.formato === 2
+      && Array.isArray(copia.entradas) && copia.precios && typeof copia.precios === 'object' && copia.meta
+      && copia.entradas.every((e) => e && Number.isInteger(e.id) && Number.isInteger(e.cantidad) && e.cantidad > 0
+        && [e.cartaId, e.idioma, e.nombre, e.numero, e.coleccion, e.tipo, e.extra, e.fechaAlta].every(texto)
+        && CODIGOS.includes(e.estado) && Array.isArray(e.tipos)
+        && (e.imagen == null || (texto(e.imagen) && e.imagen.startsWith(IMAGENES))))
+      && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object');
+    if (!valida) {
+      throw new ErrorCopia(copia?.formato === 1
+        ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
+        : 'Ese archivo no es una copia completa válida: no se ha cambiado nada.');
+    }
+    await almacen.sustituir({
+      entradas: copia.entradas.map((e) => [e.id, e]),
+      precios: Object.entries(copia.precios),
+      meta: Object.entries(copia.meta)
+    });
+    return { cartas: copia.entradas.length };
+  });
+
+  return {
+    colecciones, lista, ...busqueda, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    historialDe, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+  };
+}

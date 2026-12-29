@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { crearNucleo } from '../movil/nucleo.js';
+
+// El mismo almacén que en el móvil, pero en memoria.
+function almacenDePrueba() {
+  const cajones = Object.fromEntries(['entradas', 'precios', 'meta', 'catalogo'].map((c) => [c, new Map()]));
+  const copia = (v) => (v === undefined ? v : structuredClone(v));
+  return {
+    leer: async (c, k) => copia(cajones[c].get(k)),
+    todos: async (c) => [...cajones[c].values()].map(copia),
+    claves: async (c) => [...cajones[c].keys()],
+    poner: async (c, k, v) => { cajones[c].set(k, copia(v)); },
+    borrar: async (c, k) => { cajones[c].delete(k); },
+    sustituir: async (contenido) => {
+      for (const [c, pares] of Object.entries(contenido)) cajones[c] = new Map(pares.map(([k, v]) => [k, copia(v)]));
+    }
+  };
+}
+
+const cm = { idProduct: 1, updated: '2026-01-10T00:00:00Z', trend: 1, 'trend-holo': 3 };
+const carta = {
+  id: 'sv03.5-025', localId: '025', name: 'Pikachu', category: 'Pokémon', rarity: 'Común', types: ['Rayo'],
+  set: { id: 'sv03.5', name: '151', cardCount: { official: 165 } },
+  variants_detailed: [{ type: 'normal', pricing: { cardmarket: cm } }, { type: 'reverse', pricing: { cardmarket: cm } }]
+};
+const respuestas = {
+  '/es/series': [{ id: 'sv' }], '/es/series/sv': { sets: [{ id: 'sv03.5' }] },
+  '/es/sets/sv03.5': { id: 'sv03.5', name: '151', cardCount: { official: 165 } },
+  '/es/cards': [{ id: 'sv03.5-025', localId: '025', name: 'Pikachu' }],
+  '/en/cards': [], '/es/cards/sv03.5-025': carta, '/en/cards/sv03.5-025': carta
+};
+const nuevo = () => crearNucleo({ almacen: almacenDePrueba(), pedir: async (ruta) => respuestas[ruta] ?? null });
+const alta = { idioma: 'es', cartaId: 'sv03.5-025', version: 'reverse|0|', estado: 'NM', cantidad: 2 };
+
+test('móvil: añadir dos veces a la vez suma, con precio e historial', async () => {
+  const n = nuevo();
+  assert.equal((await n.buscar({ idioma: 'es', texto: 'pika' })).total, 1);
+  await Promise.all([n.anadir(alta), n.anadir(alta)]);
+  const [c] = await n.listar();
+  assert.deepEqual([(await n.listar()).length, c.cantidad, c.precio, c.version], [1, 4, 3, 'Reverse holo']);
+  assert.equal((await n.resumenPrecios()).historial.at(-1).total, 12);
+  assert.equal((await n.historialDe(c.id)).length, 1);
+  await assert.rejects(n.anadir({ ...alta, cantidad: 0 }));
+  await assert.rejects(n.cambiar(c.id, { estado: 'XX', cantidad: 1 }));
+});
+
+test('móvil: copias de ida y vuelta, y archivos malos que no borran nada', async () => {
+  const n = nuevo();
+  await n.anadir(alta);
+  const antes = await n.listar();
+  const copia = await n.copiaCompleta();
+  const csv = await n.csv();
+  assert.equal((await n.importarCsv(csv)).fallidas, 0);
+  assert.equal((await n.listar())[0].cantidad, 2);
+  await n.borrar(antes[0].id);
+  await n.restaurar(structuredClone(copia));
+  assert.deepEqual(await n.listar(), antes);
+  const mala = structuredClone(copia);
+  mala.entradas[0].imagen = 'https://otra-web.invalid/x';
+  await assert.rejects(n.restaurar(mala));
+  await assert.rejects(n.restaurar({ app: 'coleccion-pokemon', formato: 1 }), /versión de PC/);
+  assert.deepEqual(await n.listar(), antes);
+});

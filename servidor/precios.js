@@ -1,10 +1,9 @@
 // Precios: guardar el historial y mantenerlo al día.
 import { transaccion } from './bd.js';
-import { versionesDe } from './versiones.js';
+import { versionesDe } from '../comun/versiones.js';
+import { DIA, hoy, redondear } from '../comun/utiles.js';
 
-const DIA = 24 * 60 * 60 * 1000;
-export const hoy = (fecha = new Date()) => fecha.toLocaleDateString('sv-SE'); // AAAA-MM-DD, hora local
-const redondear = (n) => Math.round(n * 100) / 100;
+export { hoy } from '../comun/utiles.js';
 
 export function crearPrecios({ bd, pedir }) {
   const estado = { enCurso: false, hechas: 0, total: 0, fallos: 0 };

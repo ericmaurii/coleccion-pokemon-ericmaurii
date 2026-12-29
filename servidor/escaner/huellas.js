@@ -2,11 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import { DIMENSIONES, LADO, entradaDelModelo, comprimir, parecido } from '../../comun/huella.js';
 
-export const DIMENSIONES = 384;
-const LADO = 224;
-const MEDIA = [0.485, 0.456, 0.406];
-const DESVIACION = [0.229, 0.224, 0.225];
 
 export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
   let modelo;
@@ -23,14 +20,9 @@ export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
     const { red, Tensor } = await cargarModelo();
     const rgb = await sharp(imagen).flatten({ background: '#808080' }).resize(LADO, LADO, { fit: 'fill' })
       .removeAlpha().toColourspace('srgb').raw().toBuffer();
-    const datos = new Float32Array(3 * LADO * LADO);
-    for (let i = 0; i < LADO * LADO; i++) {
-      for (let c = 0; c < 3; c++) datos[c * LADO * LADO + i] = (rgb[i * 3 + c] / 255 - MEDIA[c]) / DESVIACION[c];
-    }
+    const datos = entradaDelModelo(rgb, 3);
     const { last_hidden_state: salida } = await red({ pixel_values: new Tensor('float32', datos, [1, 3, LADO, LADO]) });
-    const vector = salida.data.slice(0, DIMENSIONES);
-    const norma = Math.hypot(...vector) || 1;
-    return Int8Array.from(vector, (v) => Math.max(-127, Math.min(127, Math.round((v / norma) * 508))));
+    return comprimir(salida.data);
   }
 
   // El índice viene con la app; las cartas nuevas se añaden en la carpeta de datos.
@@ -55,12 +47,6 @@ export function crearHuellas({ carpetaModelo, carpetaIndice, indiceExtra }) {
     }
     return indice;
   }
-
-  const parecido = (a, b) => {
-    let punto = 0, na = 0, nb = 0;
-    for (let i = 0; i < DIMENSIONES; i++) { punto += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
-    return punto / (Math.sqrt(na * nb) || 1);
-  };
 
   // Calcula las que faltan y las guarda en `destino`.
   async function completar(cartas, destino, avance = () => {}) {

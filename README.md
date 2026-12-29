@@ -1,8 +1,29 @@
 # Mi colección Pokémon
 
-App personal para guardar tu colección de cartas. Funciona en tu PC con Windows y se abre desde el PC y desde el móvil, en la wifi de casa. Los datos de las cartas vienen de [TCGdex](https://tcgdex.dev).
+App personal para guardar tu colección de cartas. Funciona sola en el móvil; también hay una versión para el PC con Windows. Los datos de las cartas vienen de [TCGdex](https://tcgdex.dev).
 
-## Arrancar en Windows
+## En el móvil (sin PC)
+
+Abre **<https://ericmaurii.github.io/coleccion-pokemon-ericmaurii/>** en el navegador del móvil y añádela a la pantalla de inicio:
+
+- **iPhone (Safari):** botón Compartir → **Añadir a pantalla de inicio**.
+- **Android (Chrome):** menú de tres puntos → **Añadir a pantalla de inicio** o **Instalar aplicación**.
+
+Hazlo **antes de guardar cartas** y usa siempre ese icono: en iPhone, el icono y Safari guardan colecciones distintas, y Safari puede borrar los datos de una web que no se usa en una semana.
+
+- Tu colección se guarda **solo en el móvil**. Descarga copias desde la pestaña **Copias**.
+- La web es pública, pero cada visitante ve su propia colección, nunca la tuya.
+- El primer escaneo descarga unos 50 MB: mejor con wifi.
+- Los precios se ponen al día al abrir la app.
+- Para pasar cartas desde la versión de PC: en el PC descarga el **CSV** y en el móvil pulsa **Importar CSV**.
+
+La web se vuelve a publicar con cada cambio y cada lunes. GitHub pausa la publicación semanal si el repositorio pasa 60 días sin cambios; se reactiva en la pestaña **Actions**.
+
+## Versión para el PC (opcional)
+
+Funciona en tu PC con Windows y guarda la colección allí. No se comparte sola con la del móvil.
+
+
 
 ### La primera vez
 
@@ -78,6 +99,7 @@ La app no tiene contraseña: cualquiera conectado a tu wifi que sepa la direcci�
 ```
 npm install
 npm test
+npm run sitio         # prepara la web del móvil en sitio/
 npm run indice        # huellas de las cartas nuevas para el escáner
 npm run probar-fotos  # aciertos con las fotos de la carpeta fotos/
 ```

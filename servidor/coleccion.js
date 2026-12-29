@@ -1,16 +1,9 @@
 // Tus cartas.
 import { transaccion } from './bd.js';
-import { etiquetaVersion } from './versiones.js';
+import { etiquetaVersion } from '../comun/versiones.js';
 
-export const ESTADOS = [
-  ['MT', 'Mint', 'perfecta, como recién salida del sobre'],
-  ['NM', 'Near Mint', 'casi perfecta, marcas mínimas'],
-  ['EX', 'Excellent', 'desgaste leve en bordes o esquinas'],
-  ['GD', 'Good', 'desgaste visible'],
-  ['LP', 'Light Played', 'bastante usada'],
-  ['PL', 'Played', 'muy usada'],
-  ['PO', 'Poor', 'dañada: dobleces, roturas o manchas']
-];
+export { ESTADOS } from '../comun/utiles.js';
+
 
 const CONSULTA = `
   SELECT m.id, m.estado, m.cantidad, m.fecha_alta AS fechaAlta,

@@ -1,3 +1,5 @@
+import { api, imagenPropia, descarga, textoCopias, alArrancar } from './api.js';
+
 const vista = document.querySelector('#vista');
 const dialogo = document.querySelector('#dialogo');
 const TIPO_VERSION = { normal: 'Normal', holo: 'Holo', reverse: 'Reverse holo', primera: 'Primera edición' };
@@ -13,22 +15,6 @@ function h(etiqueta, atributos = {}, ...hijos) {
   }
   e.append(...hijos.flat().filter((x) => x !== false && x != null));
   return e;
-}
-
-async function api(ruta, { method = 'GET', body } = {}) {
-  let respuesta;
-  try {
-    respuesta = await fetch(ruta, {
-      method,
-      headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
-      body: method === 'GET' ? undefined : JSON.stringify(body ?? {})
-    });
-  } catch {
-    throw new Error('No hay conexión con la app. ¿Sigue encendido el PC?');
-  }
-  const datos = await respuesta.json().catch(() => ({}));
-  if (!respuesta.ok) throw new Error(datos.error || 'Algo ha fallado.');
-  return datos;
 }
 
 let temporizador;
@@ -55,9 +41,6 @@ function imagenDeCarta(url, nombre, clase = '') {
   }
   return caja;
 }
-const imagenPropia = (c, calidad) =>
-  c.tieneImagen ? `/imagenes/${c.idioma}/${encodeURIComponent(c.cartaId)}/${calidad}` : null;
-
 const euros = (n) => (n == null ? 'sin precio' : n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }));
 const fechaCorta = (f) => new Date(f.length === 10 ? `${f}T12:00:00` : f).toLocaleDateString('es-ES');
 const AVISO_PRECIO = 'Precio orientativo de Cardmarket («tendencia»). No distingue el idioma ni el estado de tu carta.';
@@ -384,7 +367,7 @@ function pedirEsquinas(foto, base64, esquinas, detectada) {
   });
   const boton = h('button', { class: 'principal', onclick: intentar(async () => {
     boton.disabled = true;
-    boton.textContent = 'Identificando…';
+    boton.textContent = 'Identificando… (la primera vez tarda)';
     try {
       const r = await api('/api/escaner/identificar', { method: 'POST', body: { foto: base64, esquinas, idioma: busqueda.idioma } });
       escaneoPendiente = r.escaneo;
@@ -531,11 +514,11 @@ function verCopias() {
   const resultado = h('div', { 'aria-live': 'polite' });
   return [
     h('h1', {}, 'Copias de seguridad'),
-    h('p', { class: 'suave' }, 'La app guarda sola una copia diaria en la carpeta datos\\copias del PC (las 7 últimas). Descarga de vez en cuando una copia completa y guárdala fuera del PC.'),
+    h('p', { class: 'suave' }, textoCopias()),
     h('h2', {}, 'Guardar'),
     h('div', { class: 'botones' },
-      h('a', { class: 'boton principal', href: '/api/exportar/copia', download: true }, 'Copia completa'),
-      h('a', { class: 'boton', href: '/api/exportar/csv', download: true }, 'CSV (para Excel)')),
+      h('a', { class: 'boton principal', ...descarga('copia') }, 'Copia completa'),
+      h('a', { class: 'boton', ...descarga('csv') }, 'CSV (para Excel)')),
     h('p', { class: 'suave' }, 'La copia completa incluye el historial de precios. El CSV es solo la lista de tus cartas.'),
     h('h2', {}, 'Recuperar'),
     h('div', { class: 'botones' },
@@ -586,5 +569,6 @@ async function mostrar() {
 }
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
+alArrancar();
 window.addEventListener('hashchange', () => { dialogo.close(); window.scrollTo(0, 0); mostrar(); });
 mostrar();

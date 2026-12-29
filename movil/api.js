@@ -1,0 +1,93 @@
+// Las mismas "direcciones" que ofrece el servidor del PC, atendidas dentro del móvil.
+import { IDIOMAS, ESTADOS, hoy } from '../comun/utiles.js';
+import { abrirAlmacen } from './almacen.js';
+import { crearNucleo } from './nucleo.js';
+import { crearEscaner } from './escaner.js';
+
+async function pedir(ruta) {
+  let respuesta;
+  try {
+    respuesta = await fetch(`https://api.tcgdex.net/v2${ruta}`, { signal: AbortSignal.timeout(20_000) });
+    if (respuesta.status === 404) return null;
+    if (respuesta.ok) return await respuesta.json();
+  } catch {
+    throw new Error('No se pudo conectar con TCGdex. Revisa la conexión a internet.');
+  }
+  throw new Error(`TCGdex respondió con un error (${respuesta.status}). Prueba dentro de un rato.`);
+}
+
+const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir });
+const escaner = crearEscaner(nucleo);
+
+const RUTAS = [
+  ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS })],
+  ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
+  ['GET', /^\/api\/buscar$/, ({ q }) => nucleo.buscar({ ...q, pagina: Number(q.pagina) || 1 })],
+  ['GET', /^\/api\/cartas\/([^/]+)\/([^/]+)$/, async ({ p }) => {
+    const ficha = await nucleo.ficha(p[0], decodeURIComponent(p[1]));
+    if (!ficha) throw new Error('No se encontró esa carta en ese idioma.');
+    return ficha;
+  }],
+  ['GET', /^\/api\/coleccion$/, () => nucleo.listar()],
+  ['POST', /^\/api\/coleccion$/, ({ body }) => nucleo.anadir(body)],
+  ['GET', /^\/api\/coleccion\/(\d+)$/, ({ p }) => nucleo.ver(Number(p[0]))],
+  ['PUT', /^\/api\/coleccion\/(\d+)$/, ({ p, body }) => nucleo.cambiar(Number(p[0]), body)],
+  ['DELETE', /^\/api\/coleccion\/(\d+)$/, ({ p }) => nucleo.borrar(Number(p[0]))],
+  ['GET', /^\/api\/coleccion\/(\d+)\/precios$/, ({ p }) => nucleo.historialDe(Number(p[0]))],
+  ['GET', /^\/api\/precios$/, () => nucleo.resumenPrecios()],
+  ['POST', /^\/api\/precios\/actualizar$/, () => { nucleo.actualizar({ todas: true }); return nucleo.resumenPrecios(); }],
+  ['PUT', /^\/api\/precios\/ajustes$/, ({ body }) => nucleo.cambiarDias(body.dias)],
+  ['GET', /^\/api\/escaner\/aciertos$/, () => nucleo.aciertos()],
+  ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
+  ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {
+    if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
+    return escaner.identificar(body.foto, body.esquinas, body.idioma);
+  }],
+  ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
+  ['POST', /^\/api\/importar\/copia$/, ({ body }) => nucleo.restaurar(body.copia)]
+];
+
+export async function api(direccion, { method = 'GET', body } = {}) {
+  const url = new URL(direccion, 'http://local');
+  for (const [metodo, patron, funcion] of RUTAS) {
+    const p = metodo === method && url.pathname.match(patron);
+    if (p) return funcion({ p: p.slice(1), q: Object.fromEntries(url.searchParams), body });
+  }
+  throw new Error('No existe.');
+}
+
+export const imagenPropia = (c, calidad) => (c.imagen ? `${c.imagen}/${calidad}.webp` : null);
+
+async function guardarArchivo(nombre, tipo, contenido) {
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(new Blob([contenido], { type: tipo }));
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
+}
+
+export const descarga = (que) => ({
+  href: '#/copias',
+  onclick: async (ev) => {
+    ev.preventDefault();
+    if (que === 'csv') return guardarArchivo(`mi-coleccion-${hoy()}.csv`, 'text/csv;charset=utf-8', await nucleo.csv());
+    await guardarArchivo(`copia-coleccion-${hoy()}.json`, 'application/json', JSON.stringify(await nucleo.copiaCompleta()));
+    localStorage.setItem('ultimaCopia', hoy());
+  }
+});
+
+export const textoCopias = () => {
+  const ultima = localStorage.getItem('ultimaCopia');
+  return 'Tu colección está guardada solo en este móvil. Si lo pierdes o borras los datos del navegador, la única forma de recuperarla es una copia completa: descárgala a menudo y guárdala fuera del móvil. '
+    + (ultima ? `Última copia descargada: ${new Date(`${ultima}T12:00:00`).toLocaleDateString('es-ES')}.` : 'Todavía no has descargado ninguna.');
+};
+
+// Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
+export function alArrancar() {
+  navigator.storage?.persist?.();
+  nucleo.actualizar();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nucleo.actualizar(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('../sw.js', import.meta.url));
+}

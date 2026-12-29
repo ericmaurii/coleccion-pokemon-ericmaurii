@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { crearApp } from '../servidor/app.js';
-import { versionesDe } from '../servidor/versiones.js';
+import { versionesDe } from '../comun/versiones.js';
 
 // TCGdex de mentira, para que las pruebas no dependan de internet.
 const set = { id: 'sv03.5', name: '151', releaseDate: '2023-09-22', cardCount: { official: 165 }, abbreviation: { official: 'MEW' }, serie: { name: 'Escarlata y Púrpura' } };

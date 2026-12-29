@@ -3,45 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { transaccion } from './bd.js';
 import { hoy } from './precios.js';
+import { ErrorCopia, escribirCsv, leerCsv } from '../comun/csv.js';
+
+export { ErrorCopia, leerCsv } from '../comun/csv.js';
 
 // El orden importa: cada tabla va después de aquellas de las que depende.
 const TABLAS = ['colecciones', 'sincronizaciones', 'cartas', 'versiones', 'mi_coleccion', 'precios', 'valor_total', 'ajustes', 'escaneos'];
-const CABECERA = ['id_carta', 'idioma', 'nombre', 'coleccion', 'numero', 'tipo', 'primera_edicion', 'detalle', 'estado', 'cantidad', 'fecha_alta', 'precio_eur', 'fecha_precio'];
-export class ErrorCopia extends Error {}
-
-// Excel en español separa con punto y coma. Se neutralizan las celdas que parezcan fórmulas.
-const celda = (v) => {
-  let t = v == null ? '' : String(v);
-  if (/^[=+\-@\t]/.test(t)) t = `'${t}`;
-  return /[";\r\n]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
-};
-
-export function leerCsv(texto) {
-  const limpio = texto.replace(/^\ufeff/, '');
-  const separador = limpio.split('\n', 1)[0].includes(';') ? ';' : ',';
-  const filas = [[]];
-  let valor = '';
-  let comillas = false;
-  for (let i = 0; i < limpio.length; i++) {
-    const c = limpio[i];
-    if (comillas) {
-      if (c === '"' && limpio[i + 1] === '"') { valor += '"'; i++; } else if (c === '"') comillas = false; else valor += c;
-    } else if (c === '"') comillas = true;
-    else if (c === separador) { filas.at(-1).push(valor); valor = ''; } else if (c === '\n') { filas.at(-1).push(valor); valor = ''; filas.push([]); } else if (c !== '\r') valor += c;
-  }
-  filas.at(-1).push(valor);
-  const [cabecera, ...resto] = filas.filter((f) => f.some((v) => v !== ''));
-  if (!cabecera) throw new ErrorCopia('El archivo está vacío.');
-  return resto.map((f) => Object.fromEntries(cabecera.map((n, i) => [n.trim(), (f[i] ?? '').replace(/^'(?=[=+\-@\t])/, '')])));
-}
-
 export function crearCopias({ bd, coleccion, catalogo, precios, carpeta, idiomas, estados }) {
-  function csv() {
-    const filas = coleccion.listar().map((c) => [c.cartaId, c.idioma, c.nombre, c.coleccion, c.numero, c.tipo,
-      c.primeraEdicion ? 'si' : 'no', c.extra, c.estado, c.cantidad, c.fechaAlta,
-      c.precio == null ? 'sin precio' : String(c.precio).replace('.', ','), c.precioFecha]);
-    return `\ufeff${[CABECERA, ...filas].map((f) => f.map(celda).join(';')).join('\r\n')}\r\n`;
-  }
+  const csv = () => escribirCsv(coleccion.listar());
 
   // Cada fila fija la cantidad de esa carta: importar dos veces el mismo archivo no la duplica.
   async function importarCsv(texto) {
