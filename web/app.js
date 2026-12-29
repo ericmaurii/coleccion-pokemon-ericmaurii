@@ -769,7 +769,7 @@ async function verPrecios() {
       await api('/api/precios/actualizar', { method: 'POST' });
       await mostrar();
     }) }, 'Actualizar precios ahora'),
-    h('form', { onsubmit: intentar(async (ev) => {
+    opciones.mercado ? h('p', { class: 'suave' }, 'Los precios se actualizan solos cada día, al abrir la app.') : h('form', { onsubmit: intentar(async (ev) => {
       ev.preventDefault();
       await api('/api/precios/ajustes', { method: 'PUT', body: { dias: Number(dias.value) } });
       avisar('Guardado.');

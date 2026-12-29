@@ -5,6 +5,7 @@ import { crearNucleo } from './nucleo.js';
 import { crearEscaner } from './escaner.js';
 import { clave, ventasDe } from '../fuente.js';
 import { configurada, subir } from '../nube.js';
+import { coleccionEs } from '../comun/espanol.js';
 import { cargarCambio, hayDolar, deDolares } from '../moneda.js';
 
 async function pedir(ruta) {
@@ -42,7 +43,7 @@ const RUTAS = [
   ['POST', /^\/api\/gradeadas\/actualizar$/, () => { nucleo.actualizarGradeadas(true); return {}; }],
   ['GET', /^\/api\/gradeadas$/, () => nucleo.gradeadas()],
   ['DELETE', /^\/api\/gradeadas\/(\d+)$/, ({ p }) => nucleo.borrarGradeada(Number(p[0]))],
-  ['GET', /^\/api\/colecciones$/, ({ q }) => nucleo.colecciones(q.idioma)],
+  ['GET', /^\/api\/colecciones$/, async ({ q }) => (await nucleo.colecciones(q.idioma)).map((c) => ({ ...c, nombre: coleccionEs(c.nombre) }))],
   ['GET', /^\/api\/japonesas$/, ({ q }) => nucleo.japonesas(q.id)],
   ['GET', /^\/api\/albumes\/([^/]+)$/, async ({ p }) => {
     const album = await nucleo.album(decodeURIComponent(p[0]));

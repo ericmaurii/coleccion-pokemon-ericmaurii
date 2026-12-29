@@ -2,6 +2,7 @@
 // cada uno decide dónde guarda las copias (`colecciones` y `lista`).
 import { DIGITAL, enTandas, sinTildes, numeroLimpio, coleccionDe } from './utiles.js';
 import { versionesDe } from './versiones.js';
+import { coleccionEs, palabraEs } from './espanol.js';
 
 export async function descargarColecciones(pedir, idioma) {
   const series = (await pedir(`/${idioma}/series`) || []).filter((s) => s.id !== DIGITAL);
@@ -44,7 +45,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
       const set = porId.get(coleccionDe(c));
       const imagen = c.image || ingles?.get(c.id) || null;
       return {
-        id: c.id, nombre: c.name, numero: c.localId, coleccion: set.nombre,
+        id: c.id, nombre: c.name, numero: c.localId, coleccion: coleccionEs(set.nombre),
         siglas: set.siglas, totalColeccion: set.total, imagen,
         imagenEnIngles: !c.image && Boolean(imagen)
       };
@@ -142,7 +143,7 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
       const c = await pedir(`/${idioma}/sets/${encodeURIComponent(id)}`).catch(() => null);
       if (!c?.cards?.length) continue;
       porDefecto = {
-        id: c.id, nombre: c.name, idioma,
+        id: c.id, nombre: coleccionEs(c.name), idioma,
         cartas: c.cards.map((x) => ({ id: x.id, numero: x.localId, nombre: x.name, imagen: x.image || null }))
       };
       break;
@@ -194,10 +195,10 @@ export function crearBusqueda({ pedir, colecciones, lista }) {
     const set = japonesa ? await coleccionJa(carta.set.id) : await delSet('es') || await delSet('en');
     return {
       id: carta.id, idioma, nombre: carta.name, nombreEs: japonesa ? await nombreEnEspanol(carta) : null, prestada, numero: carta.localId,
-      coleccionId: carta.set.id, coleccion: carta.set.name, coleccionFecha: set?.fecha ?? null,
+      coleccionId: carta.set.id, coleccion: coleccionEs(carta.set.name), coleccionFecha: set?.fecha ?? null,
       siglas: set?.siglas ?? null, totalColeccion: carta.set.cardCount?.official ?? null,
-      rareza: comun.rarity && !['None', 'Ninguno', 'Ninguna'].includes(comun.rarity) ? comun.rarity : null,
-      categoria: comun.category ?? null, tipos: comun.types || [],
+      rareza: comun.rarity && !['None', 'Ninguno', 'Ninguna'].includes(comun.rarity) ? palabraEs(comun.rarity) : null,
+      categoria: palabraEs(comun.category ?? null), tipos: (comun.types || []).map(palabraEs),
       imagen, imagenIdioma: imagen ? (carta.image ? fuente : ingles?.image ? 'en' : 'es') : null,
       // El precio de una occidental no vale para una japonesa: es otra carta.
       versiones: otraCarta ? sinPrecios(versionesDe(ingles || carta)) : versionesDe(ingles || carta)

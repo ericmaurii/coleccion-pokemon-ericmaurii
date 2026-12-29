@@ -82,6 +82,10 @@ Escribe el nombre **en español** (o el número, como `025/165`) y toca tu carta
 
 En **Copias** se puede conectar un repositorio **privado** propio con una clave de acceso limitada a él (permiso «Contents: Read and write»). La app guarda ahí `copia-coleccion.json` cuando algo cambia; el historial de Git conserva las versiones anteriores. No pisa sola una copia que no haya salido de ese móvil.
 
+## Todo en español
+
+Las colecciones, rarezas y tipos se muestran en español, también en cartas japonesas (los nombres de las colecciones japonesas son traducción propia). En el móvil los precios se actualizan una vez al día, al abrir la app.
+
 ## Listas
 
 - **Busco:** cartas que quieres, con el precio máximo que pagarías; se marcan cuando bajan hasta él.

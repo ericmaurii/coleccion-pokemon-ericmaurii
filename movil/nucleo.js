@@ -3,6 +3,7 @@ import { IDIOMAS, ESTADOS, DIA, hoy, redondear } from '../comun/utiles.js';
 import { crearBusqueda, descargarColecciones } from '../comun/busqueda.js';
 import { versionesDe, etiquetaVersion } from '../comun/versiones.js';
 import { cambio } from '../comun/listas.js';
+import { coleccionEs, palabraEs } from '../comun/espanol.js';
 import { ErrorCopia, escribirCsv, leerCsv } from '../comun/csv.js';
 
 const CODIGOS = ESTADOS.map(([c]) => c);
@@ -58,6 +59,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   }
 
   // ---------- Precios ----------
+  // Se consultan una vez al día: lo que no sea de hoy está atrasado.
+  const alDia = (fecha) => Boolean(fecha) && hoy(new Date(fecha)) === hoy();
   const clavePrecio = (e) => [e.idioma, e.cartaId, e.tipo, e.primeraEdicion ? 1 : 0, e.extra].join('|');
 
   async function guardarPrecio(clave, precio, ahora = new Date()) {
@@ -74,7 +77,10 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return dia ? { dia, ...registro.dias[dia] } : null;
   };
 
-  async function presentar(e) {
+  // Lo guardado antes en japonés o inglés también se enseña en español.
+  const traducida = (e) => ({ ...e, coleccion: coleccionEs(e.coleccion), rareza: palabraEs(e.rareza), categoria: palabraEs(e.categoria), tipos: (e.tipos || []).map(palabraEs) });
+  async function presentar(guardada) {
+    const e = traducida(guardada);
     const p = ultimo(await almacen.leer('precios', clavePrecio(e)));
     // Una gradeada vale lo que se le haya puesto como gradeada, nunca el precio sin gradear.
     if (e.gradeo) {
@@ -126,9 +132,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     });
   }
   async function actualizarGradeadas(todas = false) {
-    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
     for (const e of await almacen.todos('entradas')) {
-      if (!e.gradeo || (!todas && e.gradeo.consultado >= limite)) continue;
+      if (!e.gradeo || (!todas && alDia(e.gradeo.consultado))) continue;
       try { await valorarGradeada(e.id); } catch (error) { if (!error.sinDato) return; } // sin conexión o sin consultas: otro día
     }
   }
@@ -145,11 +150,10 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   const estadoPrecios = { enCurso: false, hechas: 0, total: 0, fallos: 0 };
   let tarea = null;
   async function recorrer(todas) {
-    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
     const porCarta = new Map();
     for (const e of await almacen.todos('entradas')) {
       const registro = await almacen.leer('precios', clavePrecio(e));
-      if (!todas && registro && registro.consultado >= limite) continue;
+      if (!todas && registro && alDia(registro.consultado)) continue;
       const clave = `${e.idioma}/${e.cartaId}`;
       porCarta.set(clave, [...(porCarta.get(clave) || []), e]);
     }
@@ -356,6 +360,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   // ---------- «Busco»: cartas que se quieren conseguir ----------
   const busco = () => meta('busco', []);
+  const verBusco = async () => (await busco()).map((b) => ({ ...b, coleccion: coleccionEs(b.coleccion) }));
   const precioBusco = (precio) => ({ precio: precio?.trend ?? null, precioDia: precio?.dia ?? null, consultado: new Date().toISOString() });
   const maximoValido = (v) => (Number.isFinite(v) && v > 0 ? v : null);
 
@@ -387,9 +392,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {};
   });
   async function actualizarBusco(todas = false) {
-    const limite = new Date(Date.now() - (await meta('dias', 7)) * DIA).toISOString();
     for (const b of await busco()) {
-      if (!todas && b.consultado >= limite) continue;
+      if (!todas && alDia(b.consultado)) continue;
       let precios;
       try { precios = await preciosDe(b.idioma, b.cartaId); } catch { return; } // sin conexión: otro día
       const nuevo = precioBusco(precios.get(claveVersion(b)));
@@ -531,6 +535,6 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, busco, apuntar, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, busco: verBusco, apuntar, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }
