@@ -112,24 +112,32 @@ export function crearCatalogo({ bd, pedir, carpeta }) {
     });
 
     const trozo = encontradas.slice((pagina - 1) * 60, pagina * 60);
+    return { total: encontradas.length, cartas: await resumenes(idioma, trozo, porId) };
+  }
+
+  // Los datos que se enseñan de cada resultado (búsqueda y escáner).
+  async function resumenes(idioma, trozo, porId) {
     let ingles;
     if (idioma !== 'en' && idioma !== 'ja' && trozo.some((c) => !c.image)) {
       try {
         ingles = new Map((await lista('en')).map((c) => [c.id, c.image]));
       } catch { /* sin imagen de repuesto */ }
     }
-    return {
-      total: encontradas.length,
-      cartas: trozo.map((c) => {
-        const set = porId.get(coleccionDe(c));
-        const imagen = c.image || ingles?.get(c.id) || null;
-        return {
-          id: c.id, nombre: c.name, numero: c.localId, coleccion: set.nombre,
-          siglas: set.siglas, totalColeccion: set.total, imagen,
-          imagenEnIngles: !c.image && Boolean(imagen)
-        };
-      })
-    };
+    return trozo.map((c) => {
+      const set = porId.get(coleccionDe(c));
+      const imagen = c.image || ingles?.get(c.id) || null;
+      return {
+        id: c.id, nombre: c.name, numero: c.localId, coleccion: set.nombre,
+        siglas: set.siglas, totalColeccion: set.total, imagen,
+        imagenEnIngles: !c.image && Boolean(imagen)
+      };
+    });
+  }
+
+  async function porIds(idioma, ids) {
+    const porId = new Map((await colecciones(idioma)).map((c) => [c.id, c]));
+    const cartas = new Map((await lista(idioma)).map((c) => [c.id, c]));
+    return resumenes(idioma, ids.map((id) => cartas.get(id)).filter(Boolean), porId);
   }
 
   // Ficha completa de una carta. Las versiones salen de la respuesta en inglés (códigos fijos);
@@ -158,5 +166,5 @@ export function crearCatalogo({ bd, pedir, carpeta }) {
     };
   }
 
-  return { colecciones, buscar, ficha };
+  return { colecciones, lista, buscar, porIds, ficha };
 }

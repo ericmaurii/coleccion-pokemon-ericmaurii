@@ -9,7 +9,7 @@ App personal para guardar tu colección de cartas. Funciona en tu PC con Windows
 1. Instala **Node.js** desde <https://nodejs.org>: botón de la versión **LTS** (24 o posterior) y «Siguiente» hasta el final.
 2. Descarga la app: en la página del repositorio en GitHub, botón verde **Code → Download ZIP**.
 3. Descomprime el ZIP en una carpeta que no vayas a borrar, por ejemplo `Documentos\coleccion-pokemon`.
-4. Haz doble clic en **`arrancar.bat`**. Si Windows avisa de que protegió tu PC, pulsa **Más información → Ejecutar de todas formas**.
+4. Haz doble clic en **`arrancar.bat`** (la primera vez tarda varios minutos: descarga unos cientos de MB de componentes). Si Windows avisa de que protegió tu PC, pulsa **Más información → Ejecutar de todas formas**.
 5. Si el **Firewall de Windows** pregunta por Node.js, marca **Redes privadas** y pulsa **Permitir acceso**. Sin esto el móvil no puede entrar.
 
 Se abre una ventana negra con las direcciones y la app en el navegador. **No cierres la ventana** mientras la uses; para apagar la app, ciérrala.
@@ -28,11 +28,31 @@ Vienen de Cardmarket a través de TCGdex, en euros, y son **orientativos**: no d
 
 Se actualizan solos cada 7 días (puedes cambiarlo en la pestaña **Precios**, donde también está «Actualizar precios ahora»). Si el PC estaba apagado, se pone al día al arrancar. La gráfica empieza el día en que añades cada carta: no hay precios anteriores.
 
+## Escanear una carta
+
+En la pestaña **Añadir**, pulsa **Hacer foto** (o **Subir una foto**):
+
+1. Comprueba que los 4 puntos amarillos están en las esquinas de la carta; arrástralos si no.
+2. Pulsa **Identificar** y toca tu carta entre las propuestas. Si no está, **Ninguna: buscar a mano**.
+3. Elige variante, estado y cantidad, y guarda. Nunca se añade nada sin que confirmes.
+
+Sale mejor con luz de día, sin reflejos, sobre un fondo liso de otro color y con la carta fuera de la funda. El primer escaneo necesita internet y tarda más: descarga un modelo de reconocimiento (unos 25 MB). Las fotos no se guardan ni salen de tu PC. No reconoce cartas japonesas.
+
+Debajo de los botones, **Aciertos del escáner** cuenta cuántas veces acertó cada método con tus cartas.
+
+## Copias de seguridad
+
+En la pestaña **Copias**:
+- **Copia completa:** un archivo con todo, también el historial de precios. Es la que sirve para recuperar o cambiar de PC.
+- **CSV:** la lista de tus cartas para abrir con Excel. Se puede volver a importar.
+
+Además la app guarda sola una copia diaria en `datos\copias` (las 7 últimas). Están en el mismo disco, así que descarga alguna a un USB o a la nube.
+
 ## Tus datos
 
 Todo lo tuyo está en la carpeta **`datos`**, junto a la app (la base de datos es `datos\coleccion.db`). No se sube a GitHub.
 
-**Para actualizar la app** (hasta que lleguen las copias de seguridad de la fase 4): cierra la ventana negra, descarga el ZIP nuevo y copia sus archivos **encima** de tu carpeta. No borres `datos`.
+**Para actualizar la app:** haz antes una copia completa, cierra la ventana negra, descarga el ZIP nuevo y copia sus archivos **encima** de tu carpeta. No borres `datos`.
 
 La app no tiene contraseña: cualquiera conectado a tu wifi que sepa la dirección puede verla y cambiarla.
 
@@ -40,12 +60,14 @@ La app no tiene contraseña: cualquiera conectado a tu wifi que sepa la direcci�
 
 - [x] Fase 1: base de datos, alta manual, colección con buscador y filtros.
 - [x] Fase 2: precios, historial y actualización automática.
-- [ ] Fase 3: escaneo por foto.
-- [ ] Fase 4: copias de seguridad y pulido visual.
+- [x] Fase 3: escaneo por foto (falta medir aciertos con fotos reales).
+- [x] Fase 4: copias de seguridad y pulido visual.
 
 ## Para desarrollar
 
 ```
 npm install
 npm test
+npm run indice        # huellas de las cartas nuevas para el escáner
+npm run probar-fotos  # aciertos con las fotos de la carpeta fotos/
 ```

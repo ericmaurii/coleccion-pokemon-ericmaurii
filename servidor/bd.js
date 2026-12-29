@@ -41,6 +41,12 @@ const MIGRACIONES = [`
   );
   CREATE TABLE valor_total (dia TEXT PRIMARY KEY, total REAL NOT NULL, con_precio INTEGER NOT NULL, sin_precio INTEGER NOT NULL);
   CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+`, `
+  -- En qué puesto quedó la carta que confirmaste con cada método (vacío: no apareció).
+  CREATE TABLE escaneos (
+    id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, carta_id TEXT NOT NULL,
+    texto INTEGER, imagen INTEGER, combinado INTEGER
+  );
 `];
 
 export function abrirBaseDeDatos(carpeta) {

@@ -8,11 +8,13 @@ App personal de colección de cartas. Node 24 + Express + `node:sqlite`; web sin
 - Sin servicios de pago (si propones uno, pregunta antes). Sin scraping. Datos, imágenes y precios solo de TCGdex.
 - El repositorio es **público**: nada personal en Git (base de datos, fotos, exportaciones, direcciones).
 
-## Fases
-1. Base de datos, alta manual, colección con buscador y filtros. **Hecha, pendiente de visto bueno.**
-2. Precios (Cardmarket, EUR), historial, actualización cada X días (7) y botón; poner al día al arrancar; filtro y orden por precio; valor total.
-3. Escaneo por foto. Antes de programarlo, comparar OCR (nombre y número), comparación de imágenes y su combinación con fotos reales suyas, y enseñar aciertos. Siempre confirma él antes de guardar.
-4. Exportar e importar (CSV y copia completa), pulido visual.
+## Estado
+La fase 1 está aprobada. Pidió hacer las fases 2, 3 y 4 seguidas y valorarlas juntas al final. Queda pendiente medir el escáner con fotos reales suyas (`npm run probar-fotos`; la app también cuenta los aciertos al confirmar) y ajustar los pesos de `servidor/escaner/identificar.js`. Siempre confirma él antes de guardar una carta.
+
+## Escáner
+- `recorte.js` (OpenCV: esquinas y enderezado), `texto.js` (Tesseract), `huellas.js` (DINOv2), `identificar.js` (combinación).
+- Simulación (100 imágenes del catálogo deformadas, optimista): texto 34 a la primera / 49 entre tres; imagen 95/99; combinado 96/98.
+- `indice/` son las huellas del catálogo; se regenera o amplía con `npm run indice`. Las cartas nuevas se calculan en el PC, en `datos/indice`.
 
 ## Lo aprendido de TCGdex
 - Precio: usar `trend`; `null` o `0` es «sin precio», nunca 0 €. Mostrar la fecha (`updated`) y que es orientativo: no distingue idioma ni estado, ni siempre primera edición.

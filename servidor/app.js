@@ -8,7 +8,9 @@ import { crearTcgdex, ErrorTcgdex } from './tcgdex.js';
 import { crearCatalogo, IDIOMAS } from './catalogo.js';
 import { crearColeccion, ESTADOS } from './coleccion.js';
 import { crearImagenes } from './imagenes.js';
-import { crearPrecios } from './precios.js';
+import { crearPrecios, hoy } from './precios.js';
+import { crearEscaner } from './escaner/escaner.js';
+import { crearCopias, ErrorCopia } from './copias.js';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 
@@ -23,12 +25,14 @@ const cantidadValida = (valor) => {
   return valor;
 };
 
-export function crearApp({ datos, pedir = crearTcgdex() }) {
+export function crearApp({ datos, pedir = crearTcgdex(), escaner: escanerPropio }) {
   const bd = abrirBaseDeDatos(datos);
   const catalogo = crearCatalogo({ bd, pedir, carpeta: datos });
   const precios = crearPrecios({ bd, pedir });
   const coleccion = crearColeccion(bd, precios);
   const imagen = crearImagenes(datos);
+  const escaner = escanerPropio || crearEscaner({ bd, catalogo, datos });
+  const copias = crearCopias({ bd, coleccion, catalogo, precios, carpeta: datos, idiomas: IDIOMAS, estados: ESTADOS.map(([c]) => c) });
   const app = express();
   app.disable('x-powered-by');
 
@@ -43,6 +47,8 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
     }
     next();
   });
+  app.use('/api/escaner', express.json({ limit: '8mb' }));
+  app.use('/api/importar', express.json({ limit: '60mb' }));
   app.use(express.json({ limit: '20kb' }));
 
   app.get('/api/opciones', (req, res) => res.json({ idiomas: IDIOMAS, estados: ESTADOS }));
@@ -67,7 +73,49 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
     res.json(ficha);
   });
 
+  const fotoValida = (valor) => {
+    exigir(typeof valor === 'string' && valor.length > 100 && /^[A-Za-z0-9+/]+=*$/.test(valor), 'Falta la foto.');
+    return Buffer.from(valor, 'base64');
+  };
+  const leerFoto = async (tarea) => {
+    try { return await tarea(); } catch (error) {
+      if (/unsupported image|corrupt|Input buffer|premature/i.test(error.message)) throw new ErrorDatos('No se pudo abrir la foto. Prueba con otra.');
+      throw error;
+    }
+  };
+
+  app.post('/api/escaner/esquinas', async (req, res) => {
+    const foto = fotoValida(req.body?.foto);
+    res.json(await leerFoto(() => escaner.esquinas(foto)));
+  });
+
+  app.post('/api/escaner/identificar', async (req, res) => {
+    const { esquinas, idioma } = req.body || {};
+    const foto = fotoValida(req.body?.foto);
+    idiomaValido(idioma);
+    exigir(idioma !== 'ja', 'El escáner no reconoce cartas japonesas: búscalas por colección y número.');
+    exigir(Array.isArray(esquinas) && esquinas.length === 4 && esquinas.every((p) => Array.isArray(p) && p.length === 2
+      && p.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)), 'Esquinas no válidas.');
+    res.json(await leerFoto(() => escaner.identificar(foto, esquinas, idioma)));
+  });
+
+  app.get('/api/escaner/aciertos', (req, res) => res.json(escaner.aciertos()));
+
   app.get('/api/coleccion', (req, res) => res.json(coleccion.listar()));
+
+  const descargar = (res, nombre, tipo, contenido) => {
+    res.setHeader('Content-Disposition', `attachment; filename="${nombre}"`);
+    res.type(tipo).send(contenido);
+  };
+  app.get('/api/exportar/csv', (req, res) => descargar(res, `mi-coleccion-${hoy()}.csv`, 'text/csv; charset=utf-8', copias.csv()));
+  app.get('/api/exportar/copia', (req, res) => descargar(res, `copia-coleccion-${hoy()}.json`, 'application/json', JSON.stringify(copias.completa())));
+
+  app.post('/api/importar/csv', async (req, res) => {
+    exigir(typeof req.body?.csv === 'string', 'Falta el archivo.');
+    res.json(await copias.importarCsv(req.body.csv));
+  });
+
+  app.post('/api/importar/copia', (req, res) => res.json(copias.restaurar(req.body?.copia)));
 
   app.get('/api/precios', (req, res) => res.json(precios.resumen()));
 
@@ -93,14 +141,16 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
   });
 
   app.post('/api/coleccion', async (req, res) => {
-    const { idioma, cartaId, version, estado, cantidad } = req.body || {};
+    const { idioma, cartaId, version, estado, cantidad, escaneo } = req.body || {};
     idiomaValido(idioma); estadoValido(estado); cantidadValida(cantidad);
     exigir(typeof cartaId === 'string' && cartaId.length <= 60, 'Falta la carta.');
     const ficha = await catalogo.ficha(idioma, cartaId);
     exigir(ficha, 'No se encontró esa carta en ese idioma.');
     const elegida = [...ficha.versiones.conocidas, ...ficha.versiones.otras].find((v) => v.clave === version);
     exigir(elegida, 'Versión no válida para esta carta.');
-    res.status(201).json(coleccion.anadir(ficha, elegida, estado, cantidad));
+    const guardada = coleccion.anadir(ficha, elegida, estado, cantidad);
+    if (Number.isInteger(escaneo)) escaner.confirmar(escaneo, ficha.id);
+    res.status(201).json(guardada);
   });
 
   app.put('/api/coleccion/:id', (req, res) => {
@@ -131,7 +181,7 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
   app.use('/api', (req, res) => res.status(404).json({ error: 'No existe.' }));
 
   app.use((error, req, res, _next) => {
-    if (error instanceof ErrorDatos) return res.status(400).json({ error: error.message });
+    if (error instanceof ErrorDatos || error instanceof ErrorCopia) return res.status(400).json({ error: error.message });
     if (error instanceof ErrorTcgdex) return res.status(502).json({ error: error.message });
     if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: 'Petición no válida.' });
     console.error(error);
@@ -140,5 +190,7 @@ export function crearApp({ datos, pedir = crearTcgdex() }) {
 
   app.locals.bd = bd;
   app.locals.precios = precios;
+  app.locals.copias = copias;
+  app.locals.escaner = escaner;
   return app;
 }

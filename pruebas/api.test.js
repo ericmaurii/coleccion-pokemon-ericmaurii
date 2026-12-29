@@ -125,3 +125,38 @@ test('precios: reverse usa la cifra brillante, 0 es sin precio y se guarda el hi
   assert.equal(resumen.historial.at(-1).total, 8);
   assert.equal((await pedir('/api/precios/ajustes', 'PUT', { dias: 0 })).estado, 400);
 });
+
+test('copias: CSV de ida y vuelta, copia completa y archivos malos', async () => {
+  await pedir('/api/coleccion', 'POST', alta);
+  const antes = (await pedir('/api/coleccion')).datos;
+  const csv = await (await fetch(`${base}/api/exportar/csv`)).text();
+  const copia = await (await fetch(`${base}/api/exportar/copia`)).json();
+
+  for (let vez = 0; vez < 2; vez++) {
+    const r = (await pedir('/api/importar/csv', 'POST', { csv })).datos;
+    assert.equal(r.fallidas, 0, r.errores.join());
+  }
+  assert.deepEqual((await pedir('/api/coleccion')).datos.map((c) => c.cantidad), antes.map((c) => c.cantidad));
+
+  await pedir(`/api/coleccion/${antes[0].id}`, 'DELETE', {});
+  assert.equal((await pedir('/api/importar/copia', 'POST', { copia })).estado, 200);
+  assert.deepEqual((await pedir('/api/coleccion')).datos, antes);
+
+  const rota = structuredClone(copia);
+  rota.tablas.mi_coleccion[0].cantidad = -1;
+  assert.equal((await pedir('/api/importar/copia', 'POST', { copia: rota })).estado, 400);
+  rota.tablas.cartas[0].imagen = 'http://192.168.1.1/x';
+  assert.equal((await pedir('/api/importar/copia', 'POST', { copia: rota })).estado, 400);
+  assert.equal((await pedir('/api/importar/copia', 'POST', { copia: { app: 'otra' } })).estado, 400);
+  assert.deepEqual((await pedir('/api/coleccion')).datos, antes);
+  const malo = (await pedir('/api/importar/csv', 'POST', { csv: 'id_carta;idioma;estado;cantidad\nx;zz;NM;1' })).datos;
+  assert.equal(malo.fallidas, 1);
+});
+
+test('escáner: valida la foto y apunta en qué puesto quedó la carta elegida', async () => {
+  const { parecidoNombres, numerosLeidos } = await import('../servidor/escaner/identificar.js');
+  const nombres = parecidoNombres('BASICO Pikachv PS60', ['Pikachu', 'Raichu']);
+  assert.ok(nombres.get('Pikachu') > nombres.get('Raichu'));
+  assert.deepEqual(numerosLeidos('MEW ES 025/165 ©2023'), [{ numero: '25', total: 165 }]);
+  assert.equal((await pedir('/api/escaner/identificar', 'POST', { foto: 'x', idioma: 'es' })).estado, 400);
+});

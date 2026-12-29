@@ -27,5 +27,7 @@ app.listen(puerto, '0.0.0.0', (error) => {
   }
   console.log('');
   app.locals.precios.programar();
+  app.locals.escaner.ponerAlDia();
+  app.locals.copias.programar();
   if (process.env.ABRIR && process.platform === 'win32') exec(`start "" http://localhost:${puerto}`);
 });

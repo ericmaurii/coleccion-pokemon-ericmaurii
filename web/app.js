@@ -200,7 +200,7 @@ async function verCarta(id) {
 // ---------- Añadir ----------
 const busqueda = { idioma: localStorage.getItem('idioma') || 'es', texto: '', coleccion: '', numero: '', pagina: 1, resultado: null };
 
-async function elegir(carta) {
+async function elegir(carta, escaneo) {
   const ficha = await api(`/api/cartas/${busqueda.idioma}/${encodeURIComponent(carta.id)}`);
   const { conocidas, otras } = ficha.versiones;
   const grupo = (titulo, lista) => lista.length > 0 && h('optgroup', { label: titulo },
@@ -215,7 +215,7 @@ async function elegir(carta) {
     guardar.disabled = true;
     try {
       await api('/api/coleccion', { method: 'POST', body: {
-        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value)
+        idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo
       } });
       dialogo.close();
       avisar(`Guardada: ${ficha.nombre}`);
@@ -269,7 +269,10 @@ async function verAnadir() {
     if (!r.total) return resultados.replaceChildren(h('p', { class: 'suave' }, 'No hay ninguna carta así. Revisa el idioma, la colección o el número.'));
     resultados.replaceChildren(
       h('p', { class: 'suave' }, `${r.total} ${r.total === 1 ? 'resultado' : 'resultados'}. Toca tu carta.`),
-      h('div', { class: 'rejilla' }, r.cartas.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(() => elegir(c)) },
+      h('div', { class: 'rejilla' }, r.cartas.map((c) => h('button', { class: 'carta', type: 'button', onclick: intentar(async () => {
+        await elegir(c, escaneoPendiente);
+        escaneoPendiente = undefined;
+      }) },
         imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
         h('strong', {}, c.nombre),
         h('span', { class: 'suave' }, c.coleccion),
@@ -308,8 +311,19 @@ async function verAnadir() {
 
   pintar();
   cargarColecciones().catch((error) => avisar(error.message));
+  const boton = (titulo, camara, clase) => {
+    const entrada = h('input', { type: 'file', accept: 'image/*', capture: camara && 'environment', hidden: true,
+      onchange: intentar(async (ev) => {
+        const [archivo] = ev.target.files;
+        ev.target.value = '';
+        if (archivo) await escanear(archivo);
+      }) });
+    return [h('button', { type: 'button', class: clase, onclick: () => entrada.click() }, titulo), entrada];
+  };
   return [
     h('h1', {}, 'Añadir carta'),
+    h('div', { class: 'botones' }, boton('📷 Hacer foto', true, 'principal'), boton('Subir una foto', false)),
+    await tablaAciertos().catch(() => ''),
     h('form', { onsubmit: (ev) => { ev.preventDefault(); clearTimeout(espera); buscar(); } },
       h('div', { class: 'campos' },
         h('label', {}, 'Idioma de tu carta', idioma),
@@ -319,6 +333,101 @@ async function verAnadir() {
       h('button', { hidden: true })),
     resultados
   ];
+}
+
+// ---------- Escáner ----------
+let escaneoPendiente; // si no está entre las propuestas y la buscas a mano, cuenta como fallo
+
+// Reduce la foto en el móvil antes de enviarla (y respeta la orientación de la cámara).
+async function reducir(archivo) {
+  const imagen = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
+  const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height));
+  const lienzo = h('canvas');
+  lienzo.width = Math.round(imagen.width * escala);
+  lienzo.height = Math.round(imagen.height * escala);
+  lienzo.getContext('2d').drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+  return { url: lienzo.toDataURL('image/jpeg', 0.9), ancho: lienzo.width, alto: lienzo.height };
+}
+
+async function escanear(archivo) {
+  dialogo.replaceChildren(h('p', {}, 'Abriendo la foto…'));
+  dialogo.showModal();
+  try {
+    const foto = await reducir(archivo);
+    const base64 = foto.url.split(',')[1];
+    const { esquinas, detectada } = await api('/api/escaner/esquinas', { method: 'POST', body: { foto: base64 } });
+    pedirEsquinas(foto, base64, esquinas, detectada);
+  } catch (error) {
+    dialogo.close();
+    throw error;
+  }
+}
+
+function pedirEsquinas(foto, base64, esquinas, detectada) {
+  const marco = svg('polygon', { class: 'marco' });
+  const tiradores = esquinas.map(() => h('button', { type: 'button', class: 'tirador', 'aria-label': 'Mover esquina' }));
+  const zona = h('div', { class: 'recorte' }, h('img', { src: foto.url, alt: 'Tu foto' }),
+    svg('svg', { viewBox: '0 0 1 1', preserveAspectRatio: 'none' }, marco), tiradores);
+  const pintar = () => {
+    marco.setAttribute('points', esquinas.map((p) => p.join(',')).join(' '));
+    tiradores.forEach((t, i) => { t.style.left = `${esquinas[i][0] * 100}%`; t.style.top = `${esquinas[i][1] * 100}%`; });
+  };
+  tiradores.forEach((t, i) => {
+    t.addEventListener('pointerdown', (ev) => t.setPointerCapture(ev.pointerId));
+    t.addEventListener('pointermove', (ev) => {
+      if (!t.hasPointerCapture(ev.pointerId)) return;
+      const caja = zona.getBoundingClientRect();
+      const limitar = (n) => Math.min(1, Math.max(0, n));
+      esquinas[i] = [limitar((ev.clientX - caja.left) / caja.width), limitar((ev.clientY - caja.top) / caja.height)];
+      pintar();
+    });
+  });
+  const boton = h('button', { class: 'principal', onclick: intentar(async () => {
+    boton.disabled = true;
+    boton.textContent = 'Identificando…';
+    try {
+      const r = await api('/api/escaner/identificar', { method: 'POST', body: { foto: base64, esquinas, idioma: busqueda.idioma } });
+      escaneoPendiente = r.escaneo;
+      proponer(r);
+    } catch (error) {
+      boton.disabled = false;
+      boton.textContent = 'Identificar';
+      throw error;
+    }
+  }) }, 'Identificar');
+  pintar();
+  dialogo.replaceChildren(
+    h('p', {}, detectada ? 'Comprueba que los puntos están en las 4 esquinas de la carta.' : 'No he encontrado los bordes: arrastra los 4 puntos a las esquinas de la carta.'),
+    zona,
+    h('div', { class: 'botones' }, boton, h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar')));
+}
+
+function proponer(r) {
+  const cerrar = h('button', { type: 'button', onclick: () => dialogo.close() }, 'Ninguna: buscar a mano');
+  dialogo.replaceChildren(
+    h('h1', {}, '¿Cuál es tu carta?'),
+    r.aviso ? h('p', { class: 'suave' }, r.aviso) : '',
+    r.cartas.length
+      ? h('div', { class: 'rejilla' }, r.cartas.map((c, i) => h('button', { class: 'carta', type: 'button', onclick: intentar(async () => {
+        dialogo.close();
+        await elegir(c, r.escaneo);
+        escaneoPendiente = undefined;
+      }) },
+        imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
+        h('strong', {}, `${i + 1}. ${c.nombre}`),
+        h('span', { class: 'suave' }, c.coleccion),
+        h('span', { class: 'suave' }, `${c.numero}/${c.totalColeccion ?? '?'}`))))
+      : h('p', {}, 'No he reconocido la carta. Prueba con más luz, sin reflejos y sobre un fondo liso.'),
+    h('div', { class: 'botones' }, cerrar));
+  dialogo.scrollTop = 0;
+}
+
+async function tablaAciertos() {
+  const a = await api('/api/escaner/aciertos');
+  if (!a.total) return '';
+  const fila = (nombre, m) => [h('dt', {}, nombre), h('dd', {}, `${m.primera} a la primera · ${m.entreTres} entre las tres primeras`)];
+  return h('details', {}, h('summary', {}, `Aciertos del escáner (${a.total} cartas)`),
+    h('dl', {}, fila('Leyendo el texto', a.texto), fila('Comparando imágenes', a.imagen), fila('Las dos juntas (la que usa la app)', a.combinado)));
 }
 
 // ---------- Precios ----------
@@ -408,6 +517,47 @@ async function verPrecios() {
   ];
 }
 
+// ---------- Copias ----------
+function importar(titulo, aceptar, alElegir) {
+  const entrada = h('input', { type: 'file', accept: aceptar, hidden: true, onchange: intentar(async (ev) => {
+    const [archivo] = ev.target.files;
+    ev.target.value = '';
+    if (archivo) await alElegir(await archivo.text());
+  }) });
+  return [h('button', { type: 'button', onclick: () => entrada.click() }, titulo), entrada];
+}
+
+function verCopias() {
+  const resultado = h('div', { 'aria-live': 'polite' });
+  return [
+    h('h1', {}, 'Copias de seguridad'),
+    h('p', { class: 'suave' }, 'La app guarda sola una copia diaria en la carpeta datos\\copias del PC (las 7 últimas). Descarga de vez en cuando una copia completa y guárdala fuera del PC.'),
+    h('h2', {}, 'Guardar'),
+    h('div', { class: 'botones' },
+      h('a', { class: 'boton principal', href: '/api/exportar/copia', download: true }, 'Copia completa'),
+      h('a', { class: 'boton', href: '/api/exportar/csv', download: true }, 'CSV (para Excel)')),
+    h('p', { class: 'suave' }, 'La copia completa incluye el historial de precios. El CSV es solo la lista de tus cartas.'),
+    h('h2', {}, 'Recuperar'),
+    h('div', { class: 'botones' },
+      importar('Restaurar copia completa', '.json,application/json', async (texto) => {
+        if (!confirm('Esto sustituye TODA tu colección por la de la copia. ¿Seguir?')) return;
+        let copia;
+        try { copia = JSON.parse(texto); } catch { throw new Error('Ese archivo no es una copia completa.'); }
+        const r = await api('/api/importar/copia', { method: 'POST', body: { copia } });
+        resultado.replaceChildren(h('p', {}, `Restaurada: ${r.cartas} registros en tu colección.`));
+      }),
+      importar('Importar CSV', '.csv,text/csv', async (texto) => {
+        resultado.replaceChildren(h('p', {}, 'Importando… puede tardar.'));
+        const r = await api('/api/importar/csv', { method: 'POST', body: { csv: texto } })
+          .catch((error) => { resultado.replaceChildren(); throw error; });
+        resultado.replaceChildren(h('p', {}, `${r.importadas} filas importadas, ${r.fallidas} con errores.`),
+          h('ul', {}, r.errores.map((e) => h('li', {}, e))));
+      })),
+    h('p', { class: 'suave' }, 'El CSV añade cartas y ajusta cantidades; no borra las que no aparezcan en él.'),
+    resultado
+  ];
+}
+
 // ---------- Navegación ----------
 function intentar(funcion) {
   return async (...args) => {
@@ -419,7 +569,7 @@ let visita = 0;
 async function mostrar() {
   const mia = ++visita;
   const [, seccion = '', id] = location.hash.split('/');
-  const ruta = ['anadir', 'precios'].includes(seccion) ? seccion : 'coleccion';
+  const ruta = ['anadir', 'precios', 'copias'].includes(seccion) ? seccion : 'coleccion';
   for (const a of document.querySelectorAll('.barra a')) a.classList.toggle('activa', a.dataset.ruta === ruta);
   let contenido;
   try {
@@ -427,6 +577,7 @@ async function mostrar() {
     if (seccion === 'anadir') contenido = await verAnadir();
     else if (seccion === 'carta') contenido = await verCarta(id);
     else if (seccion === 'precios') contenido = await verPrecios();
+    else if (seccion === 'copias') contenido = verCopias();
     else contenido = await verColeccion();
   } catch (error) {
     contenido = [h('p', {}, error.message), h('p', {}, h('a', { href: '#/' }, 'Volver a mi colección'))];
