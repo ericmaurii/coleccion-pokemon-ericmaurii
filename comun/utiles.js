@@ -23,3 +23,11 @@ export async function enTandas(lista, tamano, funcion) {
   }
   return resultados;
 }
+
+// Lo que se escribe en una casilla de dinero, como número con punto: «12,50», «12.50» y «1.250,50»
+// valen. Si no es un número se devuelve tal cual, para que se note.
+export function conPunto(texto) {
+  const t = String(texto).replace(/[\s€$]/g, '');
+  if (t.includes(',')) return t.replaceAll('.', '').replace(',', '.');
+  return /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replaceAll('.', '') : t;
+}

@@ -242,3 +242,47 @@ details.info p { margin: 2px 0 8px; }
 .ancho-total .ico { margin: 0; width: 24px; height: 24px; }
 .barra .ico { width: 26px; height: 26px; margin: 0; }
 .barra .ico svg { width: 100%; height: 100%; }
+
+/* ---------- Estilo «limpio»: sin bordes, superficies suaves y muy redondeadas, letra moderna ---------- */
+@font-face { font-family: Outfit; font-weight: 400; font-display: swap; src: url(fuentes/outfit-400.woff2) format('woff2'); }
+@font-face { font-family: Outfit; font-weight: 600; font-display: swap; src: url(fuentes/outfit-600.woff2) format('woff2'); }
+@font-face { font-family: Outfit; font-weight: 700; font-display: swap; src: url(fuentes/outfit-700.woff2) format('woff2'); }
+:root { --panel: #1c2340; --suave-2: #242d52; }
+body, input, select, button, textarea { font-family: Outfit, system-ui, sans-serif; }
+h1, h2, h3, .rotulo { font-weight: 700; letter-spacing: -.01em; }
+
+input, select, #vista textarea, dialog textarea { background: var(--panel); border: 0; border-radius: 16px; padding-inline: 16px; }
+input[type="search"] { border-radius: 999px; padding-inline: 20px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--azul); outline-offset: 0; }
+input[type="checkbox"] { border-radius: 4px; }
+dialog input, dialog select, dialog textarea, .producto input, .producto select, .producto textarea { background: var(--suave-2); }
+
+button, .boton { background: var(--suave-2); border: 0; border-radius: 999px; box-shadow: none; }
+button:active, .boton:active { translate: none; scale: .97; box-shadow: none; }
+button.principal, .boton.principal { background: var(--acento); color: #171c33; }
+button:disabled { opacity: .5; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+button.enlace { background: none; border-radius: 0; }
+
+#vista .marcador { border: 0; border-radius: 28px; background: var(--panel); justify-items: start; padding: 14px 22px; }
+#vista .marcador strong { color: #fff; text-shadow: none; font-size: 2.4rem; font-weight: 700; letter-spacing: -.02em; }
+
+.acceso { border: 0; background: var(--panel); border-radius: 20px; }
+.acceso.destacado { border: 2px solid var(--acento); }
+.tipo, .chips button.tipo { border: 0; text-shadow: none; }
+.chips button.tipo[aria-pressed="true"] { border: 0; outline: 2px solid #fff; outline-offset: -2px; }
+
+.producto, .album { border: 0; border-radius: 24px; padding: 16px; }
+.producto.a-precio { border: 2px solid var(--acento); }
+.aviso-copia, .ya-tienes { border: 0; border-radius: 20px; background: var(--panel); }
+.ya-tienes { color: var(--acento); background: var(--suave-2); }
+.hoja, .barra-sitio { border: 0; border-radius: 24px; }
+.barra-sitio { background: var(--panel); box-shadow: 0 -6px 24px #0008; }
+dialog { border: 0; border-radius: 28px; }
+.barra { border-top: 0; }
+#aviso { border-radius: 999px; }
+a.carta .imagen { border-radius: 12px; }
+
+/* Sobre la imagen de la cámara los botones necesitan fondo para leerse. */
+.vivo button, .vivo select { background: #1c2340f0; }
+.vivo button.principal { background: var(--acento); }

@@ -1,3 +1,4 @@
+import { conPunto } from './comun/utiles.js';
 import { api, imagenPropia, descarga, textoCopias, alArrancar, copiarAhora } from './api.js';
 import * as nube from './nube.js';
 import { crearListas } from './listas.js';
@@ -13,9 +14,23 @@ const vista = document.querySelector('#vista');
 const dialogo = document.querySelector('#dialogo');
 const TIPO_VERSION = { normal: 'Normal', holo: 'Holo', reverse: 'Reverse holo', primera: 'Primera edición' };
 
+// Las casillas de dinero (y la nota de gradeo) admiten coma o punto: se enseñan con coma y el
+// resto de la app las lee con punto. Con type="number" algunos móviles rechazan la coma.
+const VALOR = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function admitirComa(e, atributos) {
+  Object.defineProperty(e, 'value', {
+    get: () => conPunto(VALOR.get.call(e)),
+    // Los céntimos se enseñan con sus dos cifras: 12,50.
+    set: (v) => VALOR.set.call(e, (Number(atributos.step) === 0.01 && typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(2) : String(v ?? '')).replace('.', ','))
+  });
+  return { ...atributos, type: 'text', min: null, max: null, step: null, autocomplete: 'off',
+    pattern: '\\s*[0-9]+([.,][0-9]+)*\\s*', title: 'Escribe una cantidad, por ejemplo 12,50' };
+}
+
 // Crea elementos sin usar HTML en texto: los nombres que llegan de fuera nunca se ejecutan.
 function h(etiqueta, atributos = {}, ...hijos) {
   const e = document.createElement(etiqueta);
+  if (etiqueta === 'input' && atributos.inputmode === 'decimal') atributos = admitirComa(e, atributos);
   for (const [clave, valor] of Object.entries(atributos)) {
     if (valor === false || valor == null) continue;
     if (clave.startsWith('on')) e.addEventListener(clave.slice(2), valor);

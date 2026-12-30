@@ -18,6 +18,7 @@ const modulos = (...p) => de('node_modules', ...p);
 fs.rmSync(sitio, { recursive: true, force: true });
 for (const f of ['estilos.css', 'app.js', 'vivo.js', 'mercado.js', 'moneda.js', 'gradeo.js', 'codigo.js', 'fuente.js', 'nube.js', 'listas.js', 'ayuda.js', 'iconos.js']) copiar(de('web', f), a(f));
 copiar(de('comun'), a('comun'));
+copiar(de('web', 'fuentes'), a('fuentes'));
 for (const f of ['almacen.js', 'nucleo.js', 'escaner.js', 'trabajador.js', 'api.js']) copiar(de('movil', f), a('movil', f));
 fs.writeFileSync(a('api.js'), "export * from './movil/api.js';\n");
 const fecha = new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' });

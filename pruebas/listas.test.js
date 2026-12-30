@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sobrantes, cambio, alPrecio, compactar } from '../comun/listas.js';
+import { conPunto } from '../comun/utiles.js';
 
 const carta = (datos) => ({ idioma: 'es', cartaId: 'a-1', tipo: 'normal', primeraEdicion: false, extra: '', estado: 'NM', cantidad: 1, gradeo: null, precio: 2, ...datos });
 
@@ -35,4 +36,10 @@ test('el historial viejo se adelgaza y lo reciente queda entero', () => {
   assert.equal(claves.at(-1), '2026-06-30');
   assert.ok(claves.includes('2024-01-31'));
   assert.deepEqual(compactar(poco, '2026-06-30'), poco);
+});
+
+test('las casillas de dinero entienden coma, punto y miles', () => {
+  for (const [escrito, leido] of [['12,50', '12.50'], ['12.50', '12.50'], ['1.250,50', '1250.50'], ['1.250', '1250'], [' 3 € ', '3'], ['', ''], ['abc', 'abc']]) {
+    assert.equal(conPunto(escrito), leido);
+  }
 });
