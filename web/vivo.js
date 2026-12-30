@@ -157,7 +157,11 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
             return;
           }
         }
-        const ficha = await api(`/api/cartas/${lengua}/${encodeURIComponent(destino.id)}`);
+        // En «¿La tengo?» sin conexión basta con lo que ya se sabe de la carta.
+        const ficha = await api(`/api/cartas/${lengua}/${encodeURIComponent(destino.id)}`).catch((error) => {
+          if (!consulta) throw error;
+          return { ...destino, idioma: destino.idioma || lengua, sinRed: true, totalColeccion: destino.totalColeccion, versiones: { conocidas: [], otras: [] } };
+        });
         completar(ficha, destino);
         if (abierto) confirmar(ficha, carta);
       } catch (error) {
@@ -204,7 +208,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         caja.classList.toggle('a-precio', !copias);
         caja.replaceChildren(...[
           h('p', { class: 'veredicto' }, copias ? `✓ Sí, la tienes: ${copias} ${copias === 1 ? 'copia' : 'copias'}` : '✗ No la tienes'),
-          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}`)),
+          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}${c.precio == null ? '' : ` · ${euros(c.precio)}`}`)),
           otrasMismoNombre > 0 && h('span', { class: 'suave' }, `Tienes ${otrasMismoNombre} ${otrasMismoNombre === 1 ? 'carta' : 'cartas'} más de ${nombre}, de otras colecciones.`),
           buscada && h('span', {}, buscada.maximo != null ? `⭐ La buscas: pagarías hasta ${euros(buscada.maximo)}.` : '⭐ La tienes en «Busco».')
         ].filter(Boolean));
@@ -242,12 +246,12 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       const estado = h('select', { 'aria-label': 'Estado' }, estados.map(([v, n]) => h('option', { value: v }, n)));
       estado.value = localStorage.getItem('estado') || 'NM';
       const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1, 'aria-label': 'Cantidad' });
-      const precio = h('strong', {});
+      const precio = h(ficha.sinRed ? 'span' : 'strong', {});
       const tengo = h('p', { class: 'ya-tienes', hidden: true });
       if (!consulta) api('/api/coleccion').then((c) => { tengo.textContent = yaTengo(c, ficha); tengo.hidden = !tengo.textContent; }).catch(() => {});
       const pintarPrecio = () => {
         const v = [...conocidas, ...resto].find((x) => x.clave === version.value);
-        precio.textContent = v?.precio ? euros(v.precio.trend) : 'sin precio';
+        precio.textContent = ficha.sinRed ? 'Sin conexión: no puedo ver el precio de hoy.' : v?.precio ? euros(v.precio.trend) : 'sin precio';
       };
       version.addEventListener('change', pintarPrecio);
       pintarPrecio();
@@ -278,7 +282,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         aviso,
         !consulta && ficha.idioma === 'ja' && !ficha.prestada && h('p', { class: 'suave' }, `Japonesa ${ficha.numero}/${ficha.totalColeccion ?? '?'}: compara el número de abajo. `,
           h('button', { type: 'button', onclick: async () => { await japonesa(carta, r.escaneo, guardada); if (abierto) seguir('Pon la siguiente carta.'); } }, 'Otra japonesa')),
-        h('div', { class: 'campos' }, lengua, version, !consulta && estado, !consulta && cantidad),
+        !ficha.sinRed && h('div', { class: 'campos' }, lengua, version, !consulta && estado, !consulta && cantidad),
         h('div', { class: 'botones' },
           consulta ? h('button', { type: 'button', class: 'principal', onclick: () => seguir('Pon la siguiente carta.') }, 'Siguiente carta') : guardar,
           h('button', { type: 'button', onclick: () => otras() }, 'No es esta'),

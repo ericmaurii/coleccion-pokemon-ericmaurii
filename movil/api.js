@@ -131,10 +131,16 @@ function copiarSola() {
 }
 export const copiarAhora = () => subir(() => nucleo.copiaCompleta(), { reemplazar: true });
 
+// Los álbumes de tus colecciones quedan guardados, para verlos sin cobertura.
+async function guardarAlbumes() {
+  for (const id of new Set((await nucleo.listar()).map((c) => c.coleccionId))) await nucleo.album(id);
+}
+
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
 export function alArrancar() {
   navigator.storage?.persist?.();
   nucleo.actualizar().finally(copiarSola);
+  guardarAlbumes().catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) copiarSola(); else nucleo.actualizar().finally(copiarSola);
   });

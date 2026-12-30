@@ -112,8 +112,7 @@ async function verColeccion() {
   if (!cartas.length) {
     return [h('h1', {}, 'Mi colección'), h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera')),
-      avisoNube(), botonLaTengo(),
-      opciones.mercado && h('div', { class: 'botones' }, h('a', { class: 'boton', href: '#/busco' }, '⭐ Busco'), h('a', { class: 'boton', href: '#/ventas' }, '💶 Mis ventas'))];
+      avisoSinRed(), avisoNube(), botonLaTengo(), accesos()];
   }
   copiasDe = contarCopias(cartas);
   const resumen = h('p', { class: 'suave' });
@@ -181,22 +180,25 @@ async function verColeccion() {
 
   pintar();
   const enBusca = opciones.mercado ? await api('/api/busco') : [];
-  const listas = enlacesListas(enBusca.filter(alPrecio).length, sobrantes(cartas).reduce((n, c) => n + c.sobran, 0));
-  const accesos = h('div', { class: 'botones accesos' }, h('a', { class: 'boton', href: '#/albumes' }, '📘 Progreso por colección'), listas);
   return [h('h1', {}, 'Mi colección'),
     h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen,
     avisoCambio() && h('p', { class: 'suave' }, avisoCambio()),
-    avisoNube(), avisoCopia(cartas),
-    botonLaTengo(), accesos, chips,
+    avisoSinRed(), avisoNube(), avisoCopia(cartas),
+    botonLaTengo(), accesos(enBusca.filter(alPrecio).length, sobrantes(cartas).reduce((n, c) => n + c.sobran, 0)), chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
     panel, rejilla];
 }
 
-const enlacesListas = (aPrecio, repetidas) => opciones.mercado && [
-  h('a', { class: `boton${aPrecio ? ' principal' : ''}`, href: '#/busco' }, aPrecio ? `⭐ Busco (${aPrecio} a tu precio)` : '⭐ Busco'),
-  h('a', { class: 'boton', href: '#/vender' }, repetidas ? `🔁 Vender o cambiar (${repetidas})` : '🔁 Vender o cambiar'),
-  h('a', { class: 'boton', href: '#/ventas' }, '💶 Mis ventas')];
+function accesos(aPrecio = 0, repetidas = 0) {
+  const uno = (href, icono, rotulo, numero, destacado) => h('a', { class: `acceso${destacado ? ' destacado' : ''}`, href },
+    h('span', { class: 'icono', 'aria-hidden': 'true' }, icono), h('span', {}, rotulo), numero > 0 && h('b', {}, String(numero)));
+  return h('nav', { class: 'accesos', 'aria-label': 'Listas' },
+    uno('#/albumes', '📘', 'Álbumes'),
+    opciones.mercado && [uno('#/busco', '⭐', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', '🔁', 'Repetidas', repetidas), uno('#/ventas', '💶', 'Ventas')]);
+}
+const avisoSinRed = () => (navigator.onLine === false
+  ? h('p', { class: 'aviso-copia' }, 'Sin conexión: ves lo que está guardado en el móvil.') : null);
 
 // Si la copia automática está fallando, se dice aquí y no solo en Copias.
 function avisoNube() {
@@ -286,6 +288,7 @@ async function verAlbum(codigo) {
 }
 
 // ---------- Ficha ----------
+const VOLVER = { album: 'al álbum', vender: 'a las repetidas', precios: 'a precios' };
 async function verCarta(id) {
   const c = await api(`/api/coleccion/${id}`);
   const estado = selector(c.estado, opciones.estados.map(([v, n, d]) => [v, `${n}: ${d}`]));
@@ -314,7 +317,7 @@ async function verCarta(id) {
       h('div', { class: 'campos' }, h('label', {}, 'Cuántas', vendidas), h('label', {}, 'Cobrado por cada una (€)', cobrado)),
       h('button', { class: 'principal' }, 'Apuntar venta')));
   return [
-    h('p', {}, h('a', { href: origen.startsWith('#/album/') ? origen : '#/' }, origen.startsWith('#/album/') ? '← Volver al álbum' : '← Volver a mi colección')),
+    h('p', {}, h('a', { href: VOLVER[origen.split('/')[1]] ? origen : '#/' }, `← Volver ${VOLVER[origen.split('/')[1]] || 'a mi colección'}`)),
     h('div', { class: 'ficha' },
       h('div', {}, imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande'),
         c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, avisoImagen(c))),
@@ -943,6 +946,7 @@ const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCar
 const listas = crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, imagenPropia, intentar, mostrar, titulo,
   idiomas: () => opciones.idiomas, avisoPrecio: () => `${AVISO_PRECIO} ${avisoCambio()}` });
 // La copia falla en segundo plano: si se está en la pantalla principal, se repinta para avisar.
+for (const estado of ['online', 'offline']) window.addEventListener(estado, () => { if (['', '#/'].includes(location.hash)) mostrar(); });
 window.addEventListener('copia-fallida', () => { if (['', '#/'].includes(location.hash)) mostrar(); });
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
@@ -954,7 +958,8 @@ window.addEventListener('hashchange', (ev) => {
   const a = location.hash || '#/';
   if (de) posiciones.set(de, window.scrollY);
   const volviendo = de.startsWith('#/carta/') || (a === '#/albumes' && de.startsWith('#/album/'));
-  if (de.startsWith('#/album/') || de === '#/' || !de) origen = de || '#/';
+  if (a.startsWith('#/carta/') && de.startsWith('#/album/')) origen = de;
+  if (!de.startsWith('#/carta/') && (a.startsWith('#/carta/') || a.startsWith('#/album/') || !de)) origen = de || '#/';
   dialogo.close();
   window.scrollTo(0, 0);
   mostrar().then(() => { if (volviendo) window.scrollTo(0, posiciones.get(a) || 0); });

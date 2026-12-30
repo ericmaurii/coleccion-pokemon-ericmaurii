@@ -58,6 +58,12 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return datos;
   }
 
+  // Los álbumes vistos se guardan para poder abrirlos sin conexión.
+  async function album(id) {
+    try { return await guardado(`album-${id}`, 7 * DIA, async () => (await busqueda.album(id)) || Promise.reject(new ErrorDatos('No se pudo cargar esa colección.'))); }
+    catch { return null; }
+  }
+
   // ---------- Precios ----------
   // Se consultan una vez al día: lo que no sea de hoy está atrasado.
   const alDia = (fecha) => Boolean(fecha) && hoy(new Date(fecha)) === hoy();
@@ -602,7 +608,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   });
 
   return {
-    colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

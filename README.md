@@ -86,6 +86,10 @@ En **Copias** se puede conectar un repositorio **privado** propio con una clave 
 
 Las colecciones, rarezas y tipos se muestran en español, también en cartas japonesas (los nombres de las colecciones japonesas son traducción propia). En el móvil los precios se actualizan una vez al día, al abrir la app.
 
+## Sin cobertura
+
+Una vez abierta la app con conexión, sin ella se puede ver la colección con las imágenes ya vistas y usar «¿La tengo?» (si el escáner se usó antes con conexión). No hay precios nuevos ni se pueden añadir cartas.
+
 ## Listas
 
 - **Busco:** cartas que quieres, con el precio máximo que pagarías; se marcan cuando bajan hasta él.
