@@ -101,6 +101,7 @@ const AVISO_PRECIO = 'Precio orientativo de Cardmarket («tendencia»). No disti
 // ---------- Mi colección ----------
 const VACIOS = { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '', minimo: '', maximo: '', repetidas: '', gradeo: '', lugar: '' };
 const filtros = { ...VACIOS, orden: 'alta', invertir: false, abiertos: false };
+addEventListener('hashchange', () => { filtros.abiertos = false; });
 const tiposDe = (c) => (c.tipos.length ? c.tipos : [c.categoria].filter(Boolean));
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const porNumero = (a, b) => (a.coleccionFecha || '').localeCompare(b.coleccionFecha || '')
@@ -166,6 +167,9 @@ async function verColeccion() {
     resumen.textContent = [sin && sin < copias && `${sin} sin precio, no suman.`, lista.length < cartas.length && 'Viendo solo las del filtro.']
       .filter(Boolean).join(' ');
     ordenVisto = lista.map((c) => c.id);
+    const activos = Object.keys(VACIOS).filter((k) => k !== 'texto' && filtros[k]).length;
+    abridor.textContent = activos ? `Filtros y orden · ${activos}` : 'Filtros y orden';
+    verCartas.textContent = `Ver ${lista.length} ${lista.length === 1 ? 'carta' : 'cartas'}`;
     for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.tipo === filtros.tipo));
     rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: `carta${brilla(c) ? ' brilla' : ''}`,
       href: `#/carta/${c.id}`, style: `--tipo:${colorTipo(tiposDe(c)[0] || '') || 'transparent'}` },
@@ -213,38 +217,51 @@ async function verColeccion() {
 
   const cambiar = (clave) => (ev) => { filtros[clave] = ev.target.value; pintar(); };
   const unicos = (pares) => [...new Map(pares)].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+
+  // Los filtros se abren en un panel que sube desde abajo; la lista cambia detrás mientras eliges.
+  const controles = {};
+  const desplegable = (clave, pares) => (controles[clave] = selector(filtros[clave], pares, { onchange: cambiar(clave) }));
   const filtro = (titulo, clave, pares) => {
     if (!pares.some(([v]) => v === filtros[clave])) filtros[clave] = '';
-    return h('label', {}, titulo, selector(filtros[clave], [['', 'Todo'], ...pares], { onchange: cambiar(clave) }));
+    return h('label', {}, titulo, desplegable(clave, [['', 'Todo'], ...pares]));
   };
-
-  const panel = h('details', { open: filtros.abiertos, ontoggle: (ev) => { filtros.abiertos = ev.target.open; } },
-    h('summary', {}, 'Filtros y orden'),
-    h('div', { class: 'campos' },
-      filtro('Colección', 'coleccion', unicos(cartas.map((c) => [c.coleccionId, c.coleccion]))),
-      filtro('Rareza', 'rareza', unicos(cartas.map((c) => [c.rareza || 'Sin rareza', c.rareza || 'Sin rareza']))),
-      filtro('Tipo', 'tipo', unicos(cartas.flatMap((c) => tiposDe(c).map((t) => [t, t])))),
-      filtro('Idioma', 'idioma', unicos(cartas.map((c) => [c.idioma, opciones.idiomas[c.idioma]]))),
-      filtro('Variante', 'variante', Object.entries(TIPO_VERSION)),
-      opciones.mercado && filtro('Gradeo', 'gradeo', [['si', 'Solo gradeadas'], ['no', 'Sin gradear'],
-        ...unicos(cartas.filter((c) => c.gradeo).map((c) => [c.gradeo.empresa, c.gradeo.empresa]))]),
-      filtro('Repetidas', 'repetidas', [['si', 'Solo las repetidas']]),
-      cartas.some((c) => c.lugar) && filtro('Dónde está', 'lugar', [...unicos(cartas.filter((c) => c.lugar).map((c) => [c.lugar, c.lugar])), ['-', 'Sin sitio apuntado']]),
-      ...[['minimo', 'Precio desde (€)'], ['maximo', 'Precio hasta (€)']].map(([clave, titulo]) => h('label', {}, titulo,
-        h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: filtros[clave], oninput: cambiar(clave) }))),
-      h('label', {}, 'Ordenar por', selector(filtros.orden,
-        [['alta', 'Fecha de alta'], ['nombre', 'Nombre'], ['numero', 'Colección y número'], ['precio', 'Precio (caras primero)'], ['copias', 'Más copias primero']], { onchange: cambiar('orden') })),
-      h('button', { type: 'button', onclick: () => { filtros.invertir = !filtros.invertir; pintar(); } }, 'Invertir orden'),
-      h('button', { type: 'button', onclick: () => {
-        Object.assign(filtros, VACIOS);
-        mostrar();
-      } }, 'Quitar filtros')));
+  const verCartas = h('button', { class: 'principal' }, 'Ver cartas');
+  const abridor = h('button', { type: 'button', class: 'enlace', onclick: () => { filtros.abiertos = true; panel.showModal(); } }, 'Filtros y orden');
+  const panel = h('dialog', { class: 'hoja-filtros', 'aria-label': 'Filtrar y ordenar', onclose: () => { filtros.abiertos = false; } },
+    h('form', { method: 'dialog' },
+      h('h2', {}, 'Filtrar y ordenar'),
+      h('div', { class: 'campos' },
+        h('label', {}, 'Ordenar por', desplegable('orden',
+          [['alta', 'Fecha de alta'], ['nombre', 'Nombre'], ['numero', 'Colección y número'], ['precio', 'Precio (caras primero)'], ['copias', 'Más copias primero']])),
+        h('button', { type: 'button', class: 'al-pie', onclick: () => { filtros.invertir = !filtros.invertir; pintar(); } }, 'Invertir orden'),
+        filtro('Colección', 'coleccion', unicos(cartas.map((c) => [c.coleccionId, c.coleccion]))),
+        filtro('Rareza', 'rareza', unicos(cartas.map((c) => [c.rareza || 'Sin rareza', c.rareza || 'Sin rareza']))),
+        filtro('Tipo', 'tipo', unicos(cartas.flatMap((c) => tiposDe(c).map((t) => [t, t])))),
+        filtro('Idioma', 'idioma', unicos(cartas.map((c) => [c.idioma, opciones.idiomas[c.idioma]]))),
+        filtro('Variante', 'variante', Object.entries(TIPO_VERSION)),
+        opciones.mercado && filtro('Gradeo', 'gradeo', [['si', 'Solo gradeadas'], ['no', 'Sin gradear'],
+          ...unicos(cartas.filter((c) => c.gradeo).map((c) => [c.gradeo.empresa, c.gradeo.empresa]))]),
+        filtro('Repetidas', 'repetidas', [['si', 'Solo las repetidas']]),
+        cartas.some((c) => c.lugar) && filtro('Dónde está', 'lugar', [...unicos(cartas.filter((c) => c.lugar).map((c) => [c.lugar, c.lugar])), ['-', 'Sin sitio apuntado']]),
+        ...[['minimo', 'Precio desde (€)'], ['maximo', 'Precio hasta (€)']].map(([clave, titulo]) => h('label', {}, titulo,
+          (controles[clave] = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: filtros[clave], oninput: cambiar(clave) }))))),
+      h('div', { class: 'botones' },
+        h('button', { type: 'button', onclick: () => {
+          Object.assign(filtros, VACIOS);
+          for (const [clave, control] of Object.entries(controles)) control.value = filtros[clave];
+          buscador.value = '';
+          pintar();
+        } }, 'Quitar filtros'),
+        verCartas)));
+  if (filtros.abiertos) setTimeout(() => panel.isConnected && !panel.open && panel.showModal());
 
   // Atajos por tipo de energía, con los tipos que tienes.
   const chips = h('div', { class: 'chips fila' }, [...new Set(cartas.flatMap(tiposDe))].filter(colorTipo).map((t) => h('button', {
     type: 'button', class: 'tipo', style: `--tipo:${colorTipo(t)}`, 'data-tipo': t,
     onclick: () => { filtros.tipo = filtros.tipo === t ? '' : t; mostrar(); } }, t)));
 
+  const buscador = h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
+    'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') });
   pintar();
   const enBusca = opciones.mercado ? [...await api('/api/busco'), ...await api('/api/busco-cerrado')] : [];
   return [h('h1', { class: 'solo-lector' }, 'Mi colección'),
@@ -252,12 +269,11 @@ async function verColeccion() {
     avisoCambio() && h('p', { class: 'suave' }, avisoCambio()),
     avisoSinRed(), avisoNube(), avisoCopia(cartas),
     botonLaTengo(), accesos(enBusca.filter(alPrecio).length, sobrantes(cartas).reduce((n, c) => n + c.sobran, 0)), chips,
-    h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
-      'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
-    h('div', { class: 'herramientas' }, panel,
+    buscador,
+    h('div', { class: 'herramientas' }, abridor,
       opciones.mercado && !marcadas && h('button', { type: 'button', class: 'enlace', onclick: () => { marcadas = new Set(); mostrar(); } }, icono('lugar'), 'Poner sitio a varias')),
     marcadas && h('p', { class: 'veredicto' }, 'Toca las cartas y abajo escribe dónde las guardas. Con los filtros eliges cuáles ver.'),
-    rejilla, !marcadas && enlaceAyuda(), barraSitio];
+    rejilla, !marcadas && enlaceAyuda(), barraSitio, panel];
 }
 
 function accesos(aPrecio = 0, repetidas = 0) {
@@ -307,7 +323,7 @@ async function verAlbumes() {
     return { id, nombre: mias[0].coleccion, tienes, total: album?.cartas.length };
   }));
   filas.sort((a, b) => b.tienes / (b.total || 1) - a.tienes / (a.total || 1));
-  return [h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')), h('h1', {}, 'Progreso por colección'),
+  return [h('p', { class: 'volver' }, h('a', { href: '#/' }, '← Volver a mi colección')), h('h1', {}, 'Progreso por colección'),
     !filas.length && h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
     ...filas.map((f) => h('a', { class: 'album', href: `#/album/${encodeURIComponent(f.id)}` },
       h('strong', {}, f.nombre),
@@ -382,7 +398,7 @@ async function verAlbum(codigo) {
     }));
     coste.textContent = `Las ${faltan.length - sin} que faltan y tienen precio suman unos ${euros(suma)}.`
       + (sin ? ` ${sin} sin precio, no cuentan.` : '') + ' Precio orientativo de Cardmarket.';
-  }) }, 'Calcular cuánto cuestan las que faltan');
+  }) }, 'Calcular lo que falta');
   const apuntar = opciones.mercado && h('button', { type: 'button', onclick: intentar(async () => {
     apuntar.disabled = true;
     try {
@@ -393,8 +409,8 @@ async function verAlbum(codigo) {
     } finally {
       apuntar.disabled = false;
     }
-  }) }, icono('busco'), `Apuntar en «Busco» las ${faltan.length} que faltan`);
-  return [h('p', {}, h('a', { href: '#/albumes' }, '← Todas las colecciones')), h('h1', {}, album.nombre),
+  }) }, icono('busco'), `Apuntar ${faltan.length} en Busco`);
+  return [h('p', { class: 'volver' }, h('a', { href: '#/albumes' }, '← Todas las colecciones')), h('h1', {}, album.nombre),
     h('p', {}, `Tienes ${album.cartas.length - faltan.length} de ${album.cartas.length}.`),
     barraProgreso(album.cartas.length - faltan.length, album.cartas.length),
     faltan.length > 0 && h('div', { class: 'botones' }, calcular, apuntar), coste,
@@ -465,7 +481,7 @@ async function verCarta(id) {
     else if (Math.abs(tramo) < 10 && c.tieneImagen) ampliar(imagenPropia(c, 'high'), titulo(c));
   });
   return [
-    h('p', {}, h('a', { href: VOLVER[origen.split('/')[1]] ? origen : '#/' }, `← Volver ${VOLVER[origen.split('/')[1]] || 'a mi colección'}`)),
+    h('p', { class: 'volver' }, h('a', { href: VOLVER[origen.split('/')[1]] ? origen : '#/' }, `← Volver ${VOLVER[origen.split('/')[1]] || 'a mi colección'}`)),
     h('div', { class: 'ficha' },
       h('div', {}, foto,
         puesto >= 0 && ordenVisto.length > 1 && h('div', { class: 'pasar' }, paso(-1, '‹ Anterior'), h('span', { class: 'suave' }, `${puesto + 1} de ${ordenVisto.length}`), paso(1, 'Siguiente ›')),

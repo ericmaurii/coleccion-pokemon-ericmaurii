@@ -51,6 +51,7 @@ label > * { color: var(--texto); }
 .casilla { display: flex; align-items: center; gap: 8px; }
 .casilla input { width: auto; }
 details summary { cursor: pointer; padding: 10px 0; color: var(--acento); }
+.al-pie { align-self: end; }
 
 /* ---------- Botones ---------- */
 button, .boton { min-height: 44px; padding: 10px 12px; background: var(--suave-2); border: 0; border-radius: 999px; font-weight: 600; cursor: pointer; }
@@ -60,8 +61,10 @@ button.principal, .boton.principal { background: var(--acento); color: #171c33; 
 button.peligro { color: var(--peligro); }
 button:disabled { opacity: .5; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
-button.enlace { background: none; border-radius: 0; padding: 0 2px; color: var(--enlace); font-size: .9rem; text-decoration: underline; }
-button.enlace:disabled { color: var(--suave); text-decoration: none; }
+/* Acciones secundarias y «Volver»: píldoras discretas, sin subrayado. */
+button.enlace, .volver a, .ayuda a, .enlaces a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 14px; border-radius: 999px; background: var(--panel); color: var(--texto); font-size: .85rem; font-weight: 600; text-decoration: none; }
+button.enlace .ico, .volver .ico, .ayuda .ico { margin: 0; }
+.producto button.enlace, .producto .enlaces a { background: var(--suave-2); }
 .botones { display: flex; gap: 10px; flex-wrap: wrap; }
 .botones > * { flex: 1; }
 .ancho-total { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -99,9 +102,7 @@ p:has(> .ancho-total) { margin: 8px 0; }
 .tipo { min-height: 0; padding: 3px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700; color: #fff; background: var(--tipo); }
 .chips button.tipo { min-height: 32px; opacity: .75; }
 .chips button.tipo[aria-pressed="true"] { opacity: 1; outline: 2px solid #fff; outline-offset: -2px; }
-.herramientas { position: relative; }
-.herramientas summary { padding: 9px 0; }
-.herramientas > .enlace { position: absolute; top: 0; right: 0; min-height: 38px; }
+.herramientas { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .ayuda { text-align: center; margin: 18px 0; }
 .aviso-copia { border-radius: 20px; background: var(--panel); padding: 10px 12px; margin: 10px 0; }
 .aviso-copia p { margin: 0 0 8px; }
@@ -110,8 +111,10 @@ p:has(> .ancho-total) { margin: 8px 0; }
 .rejilla { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); margin-top: 12px; }
 @media (min-width: 700px) { .rejilla { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 .carta { display: grid; gap: 4px; align-content: start; padding: 0; background: none; text-align: left; text-decoration: none; color: inherit; position: relative; min-width: 0; }
-.carta strong { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.carta span.suave { font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nombre, colección y sitio en hasta dos líneas antes de cortar. */
+.carta strong, .carta span.suave { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.carta strong { font-size: .85rem; line-height: 1.25; }
+.carta span.suave { font-size: .75rem; line-height: 1.3; }
 .imagen { position: relative; aspect-ratio: 245 / 337; border-radius: 6px; overflow: hidden; background: var(--panel); display: grid; place-items: center; text-align: center; color: var(--suave); font-size: .8rem; padding: 0; }
 .imagen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; }
 .imagen.cargada img { opacity: 1; }
@@ -154,6 +157,13 @@ dialog.zoom img { display: block; max-width: 96vw; max-height: 92dvh; border-rad
 #aviso { position: fixed; left: 50%; bottom: 80px; translate: -50% 0; background: var(--texto); color: var(--fondo); padding: 10px 16px; border-radius: 999px; width: max-content; max-width: 90vw; }
 #aviso:empty { display: none; }
 
+/* Filtros: panel que sube desde abajo. */
+dialog.hoja-filtros { margin: auto auto 0; width: min(560px, 100%); max-width: 100%; max-height: 82dvh; border-radius: 28px 28px 0 0; }
+dialog.hoja-filtros[open] { animation: subir .2s ease-out; }
+dialog.hoja-filtros h2 { margin-top: 0; }
+dialog.hoja-filtros .campos { grid-template-columns: 1fr 1fr; }
+@keyframes subir { from { translate: 0 40px; opacity: 0; } }
+
 /* ---------- Listas: productos, álbumes, carpeta y precios ---------- */
 .producto { display: flex; flex-direction: column; gap: 6px; padding: 16px; margin: 8px 0; border-radius: 24px; background: var(--panel); }
 .producto .botones { align-items: center; }
@@ -165,7 +175,6 @@ details.producto li { margin: 6px 0; }
 details.info summary { padding: 4px 0; color: var(--suave); font-size: .85rem; }
 details.info p { margin: 2px 0 8px; }
 .enlaces { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.enlaces a { font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
 .pestanas { margin-bottom: 12px; }
 .album { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 16px; margin: 8px 0; border-radius: 24px; background: var(--panel); color: inherit; text-decoration: none; }
 progress { appearance: none; grid-column: 1 / -1; width: 100%; height: 10px; border: 0; border-radius: 999px; overflow: hidden; background: #0b1024; accent-color: var(--acento); }
@@ -232,5 +241,5 @@ body.cargando::after { content: ""; position: fixed; left: 50%; top: 45%; width:
 @keyframes girar { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) {
   .carta .imagen, .imagen img { transition: none; }
-  a.carta.brilla .imagen::after, .hallada, .vivo.leyendo .haz, #vista.entra, body.cargando::after { animation: none; }
+  a.carta.brilla .imagen::after, .hallada, .vivo.leyendo .haz, #vista.entra, body.cargando::after, dialog.hoja-filtros[open] { animation: none; }
 }

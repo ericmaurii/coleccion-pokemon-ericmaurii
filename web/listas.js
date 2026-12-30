@@ -5,7 +5,7 @@ import { icono } from './iconos.js';
 export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, mostrar, idiomas, titulo, avisoPrecio }) {
   // La explicación queda a un toque; lo importante, a la vista.
   const info = (resumen, texto) => h('details', { class: 'info' }, h('summary', {}, icono('info'), resumen), h('p', { class: 'suave' }, texto));
-  const volver = () => h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección'));
+  const volver = () => h('p', { class: 'volver' }, h('a', { href: '#/' }, '← Volver a mi colección'));
   const detalle = (c) => `${c.coleccion} · ${c.numero} · ${idiomas()[c.idioma]} · ${c.version}`;
 
   async function compartir(text) {

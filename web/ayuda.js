@@ -14,7 +14,7 @@ const TEMAS = [
     'Te dice cuántas tienes, dónde están y si la tienes apuntada en «Busco».']],
   ['rejilla', 'Tu colección', [
     'Toca una carta para ver su ficha. Desliza para pasar a la siguiente y toca la imagen para ampliarla.',
-    '«Filtros y orden» sirve para ver, por ejemplo, solo las repetidas o las de un sitio.',
+    '«Filtros y orden» sube un panel para ver, por ejemplo, solo las repetidas o las de un sitio.',
     'Sitio: escribe «Dónde la guardas» al añadirla, o usa «Poner sitio a varias».',
     'En la ficha puedes apuntar el estado, lo que pagaste, notas y si está gradeada.']],
   ['album', 'Álbumes', [
@@ -42,7 +42,7 @@ const TEMAS = [
 ];
 
 export function verAyuda(h) {
-  return [h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección')), h('h1', {}, icono('ayuda'), 'Cómo se usa'),
+  return [h('p', { class: 'volver' }, h('a', { href: '#/' }, '← Volver a mi colección')), h('h1', {}, icono('ayuda'), 'Cómo se usa'),
     h('p', { class: 'suave' }, 'Toca un tema para abrirlo.'),
     ...TEMAS.map(([dibujo, tema, pasos]) => h('details', { class: 'producto' }, h('summary', {}, h('strong', {}, icono(dibujo), tema)),
       h('ul', {}, pasos.map((paso) => h('li', {}, paso)))))];
