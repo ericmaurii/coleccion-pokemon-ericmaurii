@@ -322,12 +322,14 @@ async function verCarta(id) {
       ev.preventDefault();
       const r = await api(`/api/coleccion/${c.id}/vender`, { method: 'POST', body: { cantidad: Number(vendidas.value), precio: Number(cobrado.value) } });
       avisar('Venta apuntada.');
-      if (r.quedan) mostrar(); else location.hash = '#/ventas';
+      if (r.quedan) return mostrar();
+      ordenVisto = ordenVisto.filter((x) => x !== c.id);
+      location.hash = '#/ventas';
     }) },
       h('div', { class: 'campos' }, h('label', {}, 'Cuántas', vendidas), h('label', {}, 'Cobrado por cada una (€)', cobrado)),
       h('button', { class: 'principal' }, 'Apuntar venta')));
   // Anterior y siguiente siguen el orden y los filtros de la lista; también deslizando el dedo.
-  const puesto = ordenVisto.indexOf(c.id);
+  const puesto = origen === '#/' ? ordenVisto.indexOf(c.id) : -1;
   const pasar = (salto) => { const otra = ordenVisto[puesto + salto]; if (puesto >= 0 && otra != null) location.replace(`#/carta/${otra}`); };
   const paso = (salto, rotulo) => h('button', { type: 'button', disabled: ordenVisto[puesto + salto] == null, onclick: () => pasar(salto) }, rotulo);
   const foto = imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande');
@@ -389,6 +391,7 @@ async function verCarta(id) {
             h('button', { type: 'button', class: 'peligro', onclick: intentar(async () => {
               if (!confirm(`¿Quitar "${titulo(c)}" (${c.version}) de tu colección?`)) return;
               await api(`/api/coleccion/${c.id}`, { method: 'DELETE' });
+              ordenVisto = ordenVisto.filter((x) => x !== c.id);
               avisar('Carta quitada.');
               location.hash = '#/';
             }) }, 'Quitar de la colección'))), venta))
@@ -908,7 +911,8 @@ async function copiarAhoraSiNueva() {
   }
 }
 
-function verCopias() {
+async function verCopias() {
+  const anterior = opciones.mercado ? await api('/api/anterior') : {};
   const resultado = h('div', { 'aria-live': 'polite' });
   return [
     h('h1', {}, 'Copias de seguridad'),
@@ -936,7 +940,13 @@ function verCopias() {
           h('ul', {}, r.errores.map((e) => h('li', {}, e))));
       })),
     h('p', { class: 'suave' }, 'El CSV añade cartas y ajusta cantidades; no borra las que no aparezcan en él.'),
-    resultado
+    resultado,
+    anterior.fecha && h('p', {}, h('button', { type: 'button', onclick: intentar(async () => {
+      if (!confirm(`¿Volver a lo que había antes de la última restauración (${anterior.cartas} entradas)?`)) return;
+      await api('/api/anterior', { method: 'POST' });
+      avisar('Restauración deshecha.');
+      location.hash = '#/';
+    }) }, `↶ Deshacer la última restauración (${anterior.cartas} entradas)`))
   ];
 }
 
@@ -970,7 +980,7 @@ async function mostrar() {
     else if (seccion === 'busco' && opciones.mercado) contenido = await listas.verBusco();
     else if (seccion === 'vender' && opciones.mercado) contenido = await listas.verVender();
     else if (seccion === 'ventas' && opciones.mercado) contenido = await listas.verVentas();
-    else if (seccion === 'copias') contenido = verCopias();
+    else if (seccion === 'copias') contenido = await verCopias();
     else contenido = await verColeccion();
   } catch (error) {
     contenido = [h('p', {}, error.message), h('p', {}, h('a', { href: '#/' }, 'Volver a mi colección'))];

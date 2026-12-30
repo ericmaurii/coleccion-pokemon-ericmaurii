@@ -88,6 +88,8 @@ Las colecciones, rarezas y tipos se muestran en español, también en cartas jap
 
 En la ficha se pasa de carta en carta (botones o deslizando) siguiendo la lista, y al tocar la imagen se amplía.
 
+Al escanear, la pantalla no se apaga y hay botón de linterna si el móvil lo permite. Una restauración se puede deshacer desde **Copias**.
+
 ## Sin cobertura
 
 Una vez abierta la app con conexión, sin ella se puede ver la colección con las imágenes ya vistas y usar «¿La tengo?» (si el escáner se usó antes con conexión). No hay precios nuevos ni se pueden añadir cartas.

@@ -597,16 +597,26 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
         ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
         : 'Ese archivo no es una copia completa válida: no se ha cambiado nada.');
     }
+    // Lo que había se aparta antes, por si la copia elegida no era la buena.
+    const antes = await copiaCompleta();
+    const hayAlgo = antes.entradas.length > 0;
     await almacen.sustituir({
       entradas: copia.entradas.map((e) => [e.id, e]),
       precios: Object.entries(copia.precios),
-      meta: Object.entries(copia.meta)
+      meta: [...Object.entries(copia.meta).filter(([k]) => k !== 'anterior'), ...(hayAlgo ? [['anterior', antes]] : [])]
     });
     return { cartas: copia.entradas.length };
   });
 
+  const hayAnterior = async () => { const a = await meta('anterior', null); return a && { fecha: a.fecha, cartas: a.entradas.length }; };
+  async function deshacerRestauracion() {
+    const antes = await meta('anterior', null);
+    exigir(antes, 'No hay nada que deshacer.');
+    return restaurar(antes);
+  }
+
   return {
-    colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

@@ -99,3 +99,16 @@ test('móvil: apuntar las que faltan no duplica', async () => {
   assert.equal((await n.apuntarFaltan({ idioma: 'es', ids: ['sv03.5-025'] })).apuntadas, 0);
   assert.equal((await n.busco()).length, 1);
 });
+
+test('móvil: restaurar la copia equivocada se puede deshacer', async () => {
+  const vieja = nuevo();
+  await vieja.anadir({ ...alta, cantidad: 1 });
+  const copia = await vieja.copiaCompleta();
+  const n = nuevo();
+  await n.anadir({ ...alta, cantidad: 7 });
+  await n.restaurar(copia);
+  assert.equal((await n.listar())[0].cantidad, 1);
+  assert.equal((await n.copiaCompleta()).meta.anterior, undefined);
+  await n.deshacerRestauracion();
+  assert.equal((await n.listar())[0].cantidad, 7);
+});

@@ -76,6 +76,8 @@ const RUTAS = [
     if (body.idioma === 'ja') throw new Error('El escáner no reconoce cartas japonesas: búscalas por colección y número.');
     return escaner.identificar(body.foto, body.esquinas, body.idioma, body.rapido, body.sinIdioma);
   }],
+  ['GET', /^\/api\/anterior$/, async () => (await nucleo.hayAnterior()) || {}],
+  ['POST', /^\/api\/anterior$/, () => nucleo.deshacerRestauracion()],
   ['GET', /^\/api\/copia$/, () => nucleo.copiaCompleta()],
   ['POST', /^\/api\/importar\/csv$/, ({ body }) => nucleo.importarCsv(body.csv)],
   ['POST', /^\/api\/importar\/copia$/, ({ body }) => nucleo.restaurar(body.copia)]
