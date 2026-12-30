@@ -12,6 +12,9 @@ function almacenDePrueba() {
     claves: async (c) => [...cajones[c].keys()],
     poner: async (c, k, v) => { cajones[c].set(k, copia(v)); },
     borrar: async (c, k) => { cajones[c].delete(k); },
+    lote: async (cambios) => {
+      for (const [c, k, v] of cambios) { if (v === undefined) cajones[c].delete(k); else cajones[c].set(k, copia(v)); }
+    },
     sustituir: async (contenido) => {
       for (const [c, pares] of Object.entries(contenido)) cajones[c] = new Map(pares.map(([k, v]) => [k, copia(v)]));
     }

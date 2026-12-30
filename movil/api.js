@@ -136,11 +136,23 @@ async function guardarAlbumes() {
   for (const id of new Set((await nucleo.listar()).map((c) => c.coleccionId))) await nucleo.album(id);
 }
 
+// Las miniaturas de todas tus cartas quedan guardadas (las guarda el «service worker» al pedirlas),
+// para que la colección se vea entera sin cobertura aunque nunca hayas bajado hasta el final.
+async function guardarImagenes() {
+  await navigator.serviceWorker?.ready;
+  if (!navigator.serviceWorker?.controller || !navigator.onLine) return;
+  const cola = [...new Set((await nucleo.listar()).map((c) => c.imagen).filter(Boolean))];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (cola.length) await fetch(`${cola.pop()}/low.webp`, { mode: 'cors' }).catch(() => {});
+  }));
+}
+
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
 export function alArrancar() {
   navigator.storage?.persist?.();
   nucleo.actualizar().finally(copiarSola);
   guardarAlbumes().catch(() => {});
+  guardarImagenes().catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) copiarSola(); else nucleo.actualizar().finally(copiarSola);
   });

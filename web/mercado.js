@@ -97,7 +97,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
         h('p', { class: 'suave' }, `${visibles.length} productos${visibles.length > 40 ? ', se muestran 40: escribe para afinar' : ''}`),
         ...visibles.slice(0, 40).map((p) => h('div', { class: 'producto' },
           h('strong', {}, p.nombre),
-          h('span', {}, h('b', {}, euros(p.tendencia)), ` tendencia · desde ${euros(p.desde)} · ${p.tipo}`),
+          h('span', {}, p.tendencia == null ? [h('b', {}, `desde ${euros(p.desde)}`), ` · sin tendencia · ${p.tipo}`] : [h('b', {}, euros(p.tendencia)), ` tendencia · desde ${euros(p.desde)} · ${p.tipo}`]),
           h('div', { class: 'botones' },
             h('button', { type: 'button', disabled: comparadas.has(p.id) || null, onclick: () => {
               if (comparadas.size >= 4) return avisar('Compara como mucho cuatro a la vez.');

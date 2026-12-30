@@ -67,7 +67,8 @@ const brilla = (c) => c.tipo === 'holo' || c.tipo === 'reverse';
 function imagenDeCarta(url, nombre, clase = '') {
   const caja = h('div', { class: `imagen ${clase}` }, h('span', {}, 'Sin imagen'));
   if (url) {
-    caja.append(h('img', { src: url, alt: nombre, loading: clase ? 'eager' : 'lazy', onerror: (ev) => ev.target.remove() }));
+    caja.append(h('img', { src: url, alt: nombre, loading: clase ? 'eager' : 'lazy', onerror: (ev) => ev.target.remove(),
+      onload: () => caja.classList.add('cargada') }));
   }
   return caja;
 }
@@ -449,6 +450,7 @@ async function elegir(carta, escaneo) {
     ficha.nombreEs && h('p', { class: 'suave' }, ficha.nombre),
     tengo && h('p', { class: 'ya-tienes' }, tengo),
     h('p', { class: 'cifra' }, h('span', { id: 'precio-elegido' })),
+    h('p', { class: 'suave', id: 'precio-fecha' }),
     h('p', { class: 'suave' }, [ficha.coleccion, `${ficha.numero}/${ficha.totalColeccion ?? '?'}`, ficha.rareza, opciones.idiomas[ficha.idioma]].filter(Boolean).join(' · ')),
     ficha.prestada
       ? h('p', { class: 'suave' }, `TCGdex no tiene esta carta en ${opciones.idiomas[ficha.idioma].toLowerCase()}: se guarda en ese idioma con los datos en español o inglés.`)
@@ -466,8 +468,9 @@ async function elegir(carta, escaneo) {
       h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
   const pintarPrecio = () => {
     const v = [...conocidas, ...otras].find((x) => x.clave === version.value);
-    dialogo.querySelector('#precio-elegido').textContent = v?.precio
-      ? `${euros(v.precio.trend)} (orientativo, ${v.precio.dia ? fechaCorta(v.precio.dia) : 'sin fecha'})` : 'Sin precio';
+    dialogo.querySelector('#precio-elegido').textContent = v?.precio ? euros(v.precio.trend) : 'Sin precio';
+    dialogo.querySelector('#precio-fecha').textContent = v?.precio
+      ? `Precio orientativo ${v.precio.dia ? `del ${fechaCorta(v.precio.dia)}` : 'sin fecha'}` : '';
   };
   version.addEventListener('change', pintarPrecio);
   pintarPrecio();
@@ -917,6 +920,8 @@ let visita = 0;
 let origen = '#/'; // desde dónde se abrió la ficha
 async function mostrar() {
   const mia = ++visita;
+  // Si la pantalla tarda, se ve que está cargando en vez de parecer colgada.
+  const cargando = setTimeout(() => { if (mia === visita) document.body.classList.add('cargando'); }, 200);
   const [, seccion = '', id, ...resto] = location.hash.split('/');
   const ruta = ['anadir', 'mercado', 'precios', 'copias'].includes(seccion) ? seccion : 'coleccion';
   for (const a of document.querySelectorAll('.barra a')) a.classList.toggle('activa', a.dataset.ruta === ruta);
@@ -939,7 +944,17 @@ async function mostrar() {
   } catch (error) {
     contenido = [h('p', {}, error.message), h('p', {}, h('a', { href: '#/' }, 'Volver a mi colección'))];
   }
-  if (mia === visita) vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
+  clearTimeout(cargando);
+  if (mia !== visita) return;
+  document.body.classList.remove('cargando');
+  vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
+  // Entrada suave solo al cambiar de pantalla, no al repintar la misma.
+  if (vista.dataset.hash !== location.hash) {
+    vista.dataset.hash = location.hash;
+    vista.classList.remove('entra');
+    void vista.offsetWidth;
+    vista.classList.add('entra');
+  }
 }
 
 const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas: () => opciones.idiomas, abrirCarta: elegir });
@@ -951,6 +966,8 @@ window.addEventListener('copia-fallida', () => { if (['', '#/'].includes(locatio
 
 dialogo.addEventListener('close', () => dialogo.replaceChildren());
 alArrancar();
+// Ningún fallo se queda callado.
+window.addEventListener('unhandledrejection', (ev) => avisar(ev.reason?.message || 'Algo ha fallado.'));
 // Al volver de una carta (o de un álbum) se vuelve al mismo punto de la lista, no arriba del todo.
 const posiciones = new Map();
 window.addEventListener('hashchange', (ev) => {

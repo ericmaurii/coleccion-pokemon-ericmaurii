@@ -316,9 +316,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     exigir(previo, 'Esa carta ya no está en tu colección.');
     // Gradear una sola de varias copias: se aparta en una entrada propia y el resto se queda igual.
     if (soloUna && extras.gradeo && !previo.gradeo && cantidad > 1) {
-      await almacen.poner('entradas', id, { ...previo, cantidad: cantidad - 1 });
       const nuevo = (await almacen.todos('entradas')).reduce((n, e) => Math.max(n, e.id), 0) + 1;
-      await almacen.poner('entradas', nuevo, { ...previo, ...extras, id: nuevo, estado, cantidad: 1 });
+      await almacen.lote([['entradas', id, { ...previo, cantidad: cantidad - 1 }], ['entradas', nuevo, { ...previo, ...extras, id: nuevo, estado, cantidad: 1 }]]);
       await anotarValor();
       return ver(nuevo);
     }
@@ -340,8 +339,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     }
     const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
     if (gemela) {
-      await almacen.poner('entradas', gemela.id, { ...gemela, cantidad: Math.min(gemela.cantidad + cantidad, 9999) });
-      await almacen.borrar('entradas', id);
+      await almacen.lote([['entradas', gemela.id, { ...gemela, cantidad: Math.min(gemela.cantidad + cantidad, 9999) }], ['entradas', id]]);
     } else {
       await almacen.poner('entradas', id, { ...actual, estado, cantidad });
     }
@@ -465,9 +463,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     exigir(Number.isFinite(precio) && precio >= 0, 'Escribe por cuánto la has vendido.');
     const lista = await ventas();
     lista.push({ id: lista.reduce((n, v) => Math.max(n, v.id), 0) + 1, fecha: new Date().toISOString(), cantidad, precio, entrada: { ...e, cantidad } });
-    await almacen.poner('meta', 'ventas', lista);
-    if (cantidad === e.cantidad) await almacen.borrar('entradas', id);
-    else await almacen.poner('entradas', id, { ...e, cantidad: e.cantidad - cantidad });
+    await almacen.lote([['meta', 'ventas', lista], ['entradas', id, cantidad === e.cantidad ? undefined : { ...e, cantidad: e.cantidad - cantidad }]]);
     await anotarValor();
     return { quedan: e.cantidad - cantidad };
   });
@@ -478,8 +474,9 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     const entradas = await almacen.todos('entradas');
     const gemela = entradas.find((e) => misma(e, venta.entrada));
     const destino = gemela?.id ?? (entradas.some((e) => e.id === venta.entrada.id) ? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1 : venta.entrada.id);
-    await almacen.poner('entradas', destino, gemela ? { ...gemela, cantidad: Math.min(gemela.cantidad + venta.cantidad, 9999) } : { ...venta.entrada, id: destino });
-    await almacen.poner('meta', 'ventas', lista.filter((v) => v.id !== id));
+    await almacen.lote([
+      ['entradas', destino, gemela ? { ...gemela, cantidad: Math.min(gemela.cantidad + venta.cantidad, 9999) } : { ...venta.entrada, id: destino }],
+      ['meta', 'ventas', lista.filter((v) => v.id !== id)]]);
     await anotarValor();
     return {};
   });

@@ -24,6 +24,13 @@ export function abrirAlmacen(nombre = 'coleccion-pokemon') {
     claves: (cajon) => tx([cajon], 'readonly', (c) => c(cajon).getAllKeys()),
     poner: (cajon, clave, valor) => tx([cajon], 'readwrite', (c) => { c(cajon).put(valor, clave); }),
     borrar: (cajon, clave) => tx([cajon], 'readwrite', (c) => { c(cajon).delete(clave); }),
+    // Varios cambios a la vez, todos o ninguno: si el móvil se apaga a medias no se pierde
+    // ni se duplica ninguna carta. Cada cambio es [cajón, clave, valor]; sin valor, se borra.
+    lote: (cambios) => tx([...new Set(cambios.map(([cajon]) => cajon))], 'readwrite', (c) => {
+      for (const [cajon, clave, valor] of cambios) {
+        if (valor === undefined) c(cajon).delete(clave); else c(cajon).put(valor, clave);
+      }
+    }),
     // Sustituye de golpe el contenido de varios cajones (restaurar una copia).
     sustituir: (contenido) => tx(Object.keys(contenido), 'readwrite', (c) => {
       for (const [cajon, pares] of Object.entries(contenido)) {
