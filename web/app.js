@@ -1,6 +1,7 @@
 import { api, imagenPropia, descarga, textoCopias, alArrancar, copiarAhora } from './api.js';
 import * as nube from './nube.js';
 import { crearListas } from './listas.js';
+import { verAyuda } from './ayuda.js';
 import { sobrantes, alPrecio } from './comun/listas.js';
 import { escanearEnVivo, hayCamara } from './vivo.js';
 import { crearMercado } from './mercado.js';
@@ -123,7 +124,7 @@ async function verColeccion() {
   if (!cartas.length && !cerrado.length) {
     return [h('h1', {}, 'Mi colección'), h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera')),
-      avisoSinRed(), avisoNube(), botonLaTengo(), accesos(opciones.mercado ? (await api('/api/busco-cerrado')).filter(alPrecio).length : 0)];
+      avisoSinRed(), avisoNube(), botonLaTengo(), accesos(opciones.mercado ? (await api('/api/busco-cerrado')).filter(alPrecio).length : 0), enlaceAyuda()];
   }
   copiasDe = contarCopias(cartas);
   const resumen = h('p', { class: 'suave' });
@@ -240,7 +241,7 @@ async function verColeccion() {
     panel,
     opciones.mercado && !marcadas && h('p', {}, h('button', { type: 'button', onclick: () => { marcadas = new Set(); mostrar(); } }, '📍 Poner sitio a varias')),
     marcadas && h('p', { class: 'veredicto' }, 'Toca las cartas y abajo escribe dónde las guardas. Con los filtros eliges cuáles ver.'),
-    rejilla, barraSitio];
+    rejilla, !marcadas && enlaceAyuda(), barraSitio];
 }
 
 function accesos(aPrecio = 0, repetidas = 0) {
@@ -250,6 +251,7 @@ function accesos(aPrecio = 0, repetidas = 0) {
     uno('#/albumes', '📘', 'Álbumes'),
     opciones.mercado && [uno('#/busco', '⭐', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', '🔁', 'Repetidas', repetidas), uno('#/ventas', '💶', 'Ventas'), uno('#/cerrado', '📦', 'Cerrado')]);
 }
+const enlaceAyuda = () => opciones.mercado && h('p', { class: 'ayuda' }, h('a', { href: '#/ayuda' }, '❓ Cómo se usa'));
 const avisoSinRed = () => (navigator.onLine === false
   ? h('p', { class: 'aviso-copia' }, 'Sin conexión: ves lo que está guardado en el móvil.') : null);
 
@@ -1028,6 +1030,7 @@ async function verCopias() {
   const resultado = h('div', { 'aria-live': 'polite' });
   return [
     h('h1', {}, 'Copias de seguridad'),
+    enlaceAyuda(),
     h('p', { class: 'suave' }, textoCopias()),
     opciones.mercado && seccionNube(),
     h('h2', {}, 'Guardar'),
@@ -1094,6 +1097,7 @@ async function mostrar() {
     else if (seccion === 'ventas' && opciones.mercado) contenido = await listas.verVentas();
     else if (seccion === 'cerrado' && opciones.mercado) contenido = await listas.verCerrado();
     else if (seccion === 'copias') contenido = await verCopias();
+    else if (seccion === 'ayuda' && opciones.mercado) contenido = verAyuda(h);
     else contenido = await verColeccion();
   } catch (error) {
     contenido = [h('p', {}, error.message), h('p', {}, h('a', { href: '#/' }, 'Volver a mi colección'))];

@@ -99,6 +99,8 @@ Al escanear, la pantalla no se apaga y hay botón de linterna si el móvil lo pe
 - **Sitio a varias:** «📍 Poner sitio a varias» marca cartas en la colección y les pone el mismo sitio.
 - **Ventas de cerrado:** «La he vendido» en Cerrado lo apunta en Ventas y se puede deshacer.
 
+La app trae una guía corta en **❓ Cómo se usa** (al final de la colección y en **Copias**).
+
 ## Sin cobertura
 
 Una vez abierta la app con conexión, sin ella se puede ver la colección con las imágenes ya vistas y usar «¿La tengo?» (si el escáner se usó antes con conexión). No hay precios nuevos ni se pueden añadir cartas.
