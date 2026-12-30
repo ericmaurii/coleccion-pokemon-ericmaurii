@@ -11,12 +11,33 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     avisar('Lista copiada: pégala donde quieras.');
   }
   // Sin precios ni lo que pagarías: es para que te ayuden a encontrarlas.
-  const textoBusco = (filas) => ['Cartas Pokémon que busco:', '',
-    ...filas.map((b) => `• ${titulo(b)} — ${b.coleccion} ${b.numero} · ${idiomas()[b.idioma]} · ${b.version}`)].join('\n');
+  const textoBusco = (filas, cajas) => [
+    ...(filas.length ? ['Cartas Pokémon que busco:', '', ...filas.map((b) => `• ${titulo(b)} — ${b.coleccion} ${b.numero} · ${idiomas()[b.idioma]} · ${b.version}`)] : []),
+    ...(cajas.length ? ['', 'Producto cerrado que busco:', '', ...cajas.map((b) => `• ${b.nombre} (${b.tipo})`)] : [])].join('\n').trim();
+
+  function cajaBuscada(b) {
+    const maximo = h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', value: b.maximo ?? '',
+      onchange: intentar(async () => {
+        await api(`/api/busco-cerrado/${b.id}`, { method: 'PUT', body: { maximo: maximo.value === '' ? null : Number(maximo.value) } });
+        await mostrar();
+      }) });
+    return h('div', { class: `producto${alPrecio(b) ? ' a-precio' : ''}` }, h('strong', {}, b.nombre),
+      h('span', {}, `${b.tipo} · `, h('b', {}, euros(b.precio)), b.precio != null && b.precioDia ? `, del ${fechaCorta(b.precioDia)}` : ''),
+      alPrecio(b) && h('div', { class: 'veredicto' }, '¡Está a tu precio!'),
+      h('label', {}, 'Pagarías hasta (€)', maximo),
+      h('div', { class: 'botones' },
+        h('a', { class: 'boton', href: `https://www.cardmarket.com/es/Pokemon/Products?idProduct=${b.producto}`, target: '_blank', rel: 'noopener noreferrer' }, 'Ver ofertas'),
+        h('button', { type: 'button', onclick: intentar(async () => {
+          if (!confirm(`¿Quitar "${b.nombre}" de la lista?`)) return;
+          await api(`/api/busco-cerrado/${b.id}`, { method: 'DELETE' });
+          await mostrar();
+        }) }, 'Quitar')));
+  }
 
   let filtro = ''; // colección que se está mirando
   async function verBusco() {
     const lista = await api('/api/busco');
+    const cajas = (await api('/api/busco-cerrado')).sort((a, b) => alPrecio(b) - alPrecio(a) || b.id - a.id);
     const mias = await api('/api/coleccion');
     const tengo = new Set(mias.map((c) => `${c.idioma}/${c.cartaId}`));
     lista.sort((a, b) => alPrecio(b) - alPrecio(a) || (filtro ? a.numero.localeCompare(b.numero, 'es', { numeric: true }) : b.id - a.id));
@@ -37,9 +58,10 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     return [volver(), h('h1', {}, '⭐ Busco'),
       h('p', { class: 'suave' }, `Cartas que quieres conseguir. Se te avisa cuando bajan a tu precio. ${avisoPrecio()}`),
       h('p', {}, h('a', { class: 'boton principal', href: '#/anadir' }, 'Buscar una carta para apuntar')),
-      !lista.length && h('p', { class: 'suave' }, 'Aún no hay ninguna. Busca una carta en «Añadir» y toca «Apuntar en Busco».'),
+      !lista.length && !cajas.length && h('p', { class: 'suave' }, 'Aún no hay ninguna. Busca una carta en «Añadir» y toca «Apuntar en Busco», o una caja en Mercado → Cajas.'),
       colecciones.length > 1 && h('p', {}, elegir),
-      faltan.length > 0 && h('p', {}, h('button', { type: 'button', onclick: intentar(() => compartir(textoBusco(faltan))) }, 'Enviar la lista')),
+      faltan.length + (filtro ? 0 : cajas.length) > 0 && h('p', {}, h('button', { type: 'button', onclick: intentar(() => compartir(textoBusco(faltan, filtro ? [] : cajas))) }, 'Enviar la lista')),
+      !filtro && cajas.length > 0 && [h('h2', {}, '📦 Cajas y sobres'), ...cajas.map(cajaBuscada), lista.length > 0 && h('h2', {}, 'Cartas')],
       faltan.length > 0 && h('p', { class: 'veredicto' }, `Conseguir ${faltan.length === 1 ? 'la que falta' : `las ${faltan.length} que faltan`}: unos ${euros(sin === faltan.length ? null : total)}${sin && sin < faltan.length ? ` (${sin} sin precio, no cuentan)` : ''}.`),
       (conseguidas > 0 || (filtro && visibles.length > 1)) && h('div', { class: 'botones' },
         conseguidas > 0 && h('button', { type: 'button', onclick: intentar(() => quitar(visibles.filter((b) => !faltan.includes(b)))) }, `Quitar las que ya tengo (${conseguidas})`),
@@ -94,19 +116,23 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
   async function verVentas() {
     const ventas = (await api('/api/ventas')).reverse();
     const ingresado = ventas.reduce((n, v) => n + v.cantidad * v.precio, 0);
-    const conCoste = ventas.filter((v) => v.entrada.pagado != null);
-    const ganado = conCoste.reduce((n, v) => n + v.cantidad * (v.precio - v.entrada.pagado), 0);
+    const de = (v) => v.entrada || v.cerrado;
+    const conCoste = ventas.filter((v) => de(v).pagado != null);
+    const ganado = conCoste.reduce((n, v) => n + v.cantidad * (v.precio - de(v).pagado), 0);
+    const cuantas = (filas, una, varias) => { const n = filas.reduce((s, v) => s + v.cantidad, 0); return n && `${n} ${n === 1 ? una : varias}`; };
     return [volver(), h('h1', {}, '💶 Mis ventas'),
-      !ventas.length && h('p', { class: 'suave' }, 'Aún no has apuntado ninguna. Abre una carta de tu colección y toca «La he vendido».'),
+      !ventas.length && h('p', { class: 'suave' }, 'Aún no has apuntado ninguna. Abre una carta de tu colección, o entra en «Cerrado», y toca «La he vendido».'),
       ventas.length > 0 && h('div', { class: 'marcador' }, h('span', {}, 'Has ingresado'), h('strong', {}, euros(ingresado)),
-        h('span', {}, ((n) => (n === 1 ? '1 carta vendida' : `${n} cartas vendidas`))(ventas.reduce((n, v) => n + v.cantidad, 0)))),
+        h('span', {}, [cuantas(ventas.filter((v) => v.entrada), 'carta vendida', 'cartas vendidas'),
+          cuantas(ventas.filter((v) => v.cerrado), 'producto cerrado', 'productos cerrados')].filter(Boolean).join(' · '))),
       conCoste.length > 0 && h('p', { class: 'veredicto' }, `${ganado >= 0 ? 'Ganancia' : 'Pérdida'}: ${euros(Math.abs(ganado))}`
-        + (conCoste.length < ventas.length ? ' (solo cuentan las ventas de cartas con «lo que pagaste» apuntado).' : '.')),
+        + (conCoste.length < ventas.length ? ' (solo cuentan las ventas con «lo que pagaste» apuntado).' : '.')),
       ...ventas.map((v) => h('div', { class: 'producto' },
-        h('strong', {}, `${v.cantidad}× ${titulo(v.entrada)} · ${euros(v.precio)} c/u`),
-        h('span', { class: 'suave' }, `${v.entrada.coleccion} · ${v.entrada.numero} · ${v.entrada.idioma.toUpperCase()} · ${fechaCorta(v.fecha)}`),
+        h('strong', {}, `${v.cantidad}× ${v.entrada ? titulo(v.entrada) : v.cerrado.nombre} · ${euros(v.precio)} c/u`),
+        h('span', { class: 'suave' }, v.entrada ? `${v.entrada.coleccion} · ${v.entrada.numero} · ${v.entrada.idioma.toUpperCase()} · ${fechaCorta(v.fecha)}`
+          : `${v.cerrado.tipo} · ${fechaCorta(v.fecha)}`),
         h('button', { type: 'button', onclick: intentar(async () => {
-          if (!confirm('¿Deshacer la venta? La carta vuelve a tu colección.')) return;
+          if (!confirm('¿Deshacer la venta? Vuelve a tu colección.')) return;
           await api(`/api/ventas/${v.id}`, { method: 'DELETE' });
           await mostrar();
         }) }, 'Deshacer venta')))];
@@ -135,6 +161,16 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
           await api(`/api/sellado/${s.id}`, { method: 'PUT', body: { cantidad: Number(cantidad.value), pagado: pagado.value === '' ? null : Number(pagado.value), lugar: lugar.value } });
           await mostrar();
         });
+        const vendidas = h('input', { type: 'number', min: 1, max: s.cantidad, inputmode: 'numeric', value: 1 });
+        const cobrado = h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', required: true });
+        const venta = h('details', { class: 'venta' }, h('summary', {}, '💶 La he vendido'),
+          h('form', { onsubmit: intentar(async (ev) => {
+            ev.preventDefault();
+            await api(`/api/sellado/${s.id}/vender`, { method: 'POST', body: { cantidad: Number(vendidas.value), precio: Number(cobrado.value) } });
+            avisar('Venta apuntada.');
+            await mostrar();
+          }) }, h('div', { class: 'campos' }, h('label', {}, 'Cuántos', vendidas), h('label', {}, 'Cobrado por cada uno (€)', cobrado)),
+            h('button', { class: 'principal' }, 'Apuntar venta')));
         return h('div', { class: 'producto' }, h('strong', {}, s.nombre),
           h('span', {}, `${s.tipo} · `, h('b', {}, euros(s.precio)), s.precio != null && s.precioDia ? ` cada uno, del ${fechaCorta(s.precioDia)}` : ''),
           h('div', { class: 'campos' }, h('label', {}, 'Cuántos', cantidad), h('label', {}, 'Pagado cada uno (€)', pagado)),
@@ -145,7 +181,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
               if (!confirm(`¿Quitar "${s.nombre}"?`)) return;
               await api(`/api/sellado/${s.id}`, { method: 'DELETE' });
               await mostrar();
-            }) }, 'Quitar')));
+            }) }, 'Quitar')), venta);
       })];
   }
 

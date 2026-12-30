@@ -116,13 +116,14 @@ function cumple(c) {
 }
 
 let ordenVisto = []; // las cartas tal como se ven en la lista
+let marcadas = null; // cartas marcadas para ponerles sitio (null: no se está marcando)
 async function verColeccion() {
   const cartas = await api('/api/coleccion');
   const cerrado = opciones.mercado ? await api('/api/sellado') : [];
   if (!cartas.length && !cerrado.length) {
     return [h('h1', {}, 'Mi colección'), h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera')),
-      avisoSinRed(), avisoNube(), botonLaTengo(), accesos()];
+      avisoSinRed(), avisoNube(), botonLaTengo(), accesos(opciones.mercado ? (await api('/api/busco-cerrado')).filter(alPrecio).length : 0)];
   }
   copiasDe = contarCopias(cartas);
   const resumen = h('p', { class: 'suave' });
@@ -159,7 +160,38 @@ async function verColeccion() {
       h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`),
       h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio)),
       c.lugar && h('span', { class: 'suave' }, `📍 ${c.lugar}`)
-    )) : [h('p', { class: 'suave ancho' }, cartas.length ? 'Ninguna carta cumple esos filtros.' : 'Todavía no hay cartas.')]));
+    )).map((carta, i) => (marcadas ? marcable(carta, lista[i].id) : carta)) : [h('p', { class: 'suave ancho' }, cartas.length ? 'Ninguna carta cumple esos filtros.' : 'Todavía no hay cartas.')]));
+  }
+
+  // Marcando, tocar una carta la marca en vez de abrirla.
+  function marcable(carta, id) {
+    carta.setAttribute('role', 'button');
+    carta.setAttribute('aria-pressed', String(marcadas.has(id)));
+    carta.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      if (!marcadas.delete(id)) marcadas.add(id);
+      carta.setAttribute('aria-pressed', String(marcadas.has(id)));
+      contar();
+    });
+    return carta;
+  }
+  const marcador = h('strong', {});
+  const contar = () => { marcador.textContent = `${marcadas?.size || 0} ${marcadas?.size === 1 ? 'carta marcada' : 'cartas marcadas'}`; };
+  let barraSitio = false;
+  if (marcadas) {
+    contar();
+    const donde = campoLugar('', cartas);
+    barraSitio = h('form', { class: 'barra-sitio', onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      if (!marcadas.size) return avisar('Toca las cartas que quieras marcar.');
+      const r = await api('/api/coleccion/sitio', { method: 'POST', body: { ids: [...marcadas], lugar: donde.entrada.value } });
+      avisar(donde.entrada.value.trim() ? `Sitio puesto a ${r.cambiadas}.` : `Sitio quitado a ${r.cambiadas}.`);
+      marcadas = null;
+      await mostrar();
+    }) }, marcador, donde.nodo,
+      h('div', { class: 'botones' }, h('button', { class: 'principal' }, 'Guardar sitio'),
+        h('button', { type: 'button', onclick: () => { for (const id of ordenVisto) marcadas.add(id); contar(); pintar(); } }, 'Marcar todas'),
+        h('button', { type: 'button', onclick: () => { marcadas = null; mostrar(); } }, 'Cancelar')));
   }
 
   const cambiar = (clave) => (ev) => { filtros[clave] = ev.target.value; pintar(); };
@@ -197,7 +229,7 @@ async function verColeccion() {
     onclick: () => { filtros.tipo = filtros.tipo === t ? '' : t; mostrar(); } }, t)));
 
   pintar();
-  const enBusca = opciones.mercado ? await api('/api/busco') : [];
+  const enBusca = opciones.mercado ? [...await api('/api/busco'), ...await api('/api/busco-cerrado')] : [];
   return [h('h1', {}, 'Mi colección'),
     h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen,
     avisoCambio() && h('p', { class: 'suave' }, avisoCambio()),
@@ -205,7 +237,10 @@ async function verColeccion() {
     botonLaTengo(), accesos(enBusca.filter(alPrecio).length, sobrantes(cartas).reduce((n, c) => n + c.sobran, 0)), chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
-    panel, rejilla];
+    panel,
+    opciones.mercado && !marcadas && h('p', {}, h('button', { type: 'button', onclick: () => { marcadas = new Set(); mostrar(); } }, '📍 Poner sitio a varias')),
+    marcadas && h('p', { class: 'veredicto' }, 'Toca las cartas y abajo escribe dónde las guardas. Con los filtros eliges cuáles ver.'),
+    rejilla, barraSitio];
 }
 
 function accesos(aPrecio = 0, repetidas = 0) {
@@ -1066,7 +1101,7 @@ async function mostrar() {
   clearTimeout(cargando);
   if (mia !== visita) return;
   document.body.classList.remove('cargando');
-  vista.replaceChildren(...contenido.filter((x) => x !== false && x != null));
+  vista.replaceChildren(...contenido.flat().filter((x) => x !== false && x != null));
   // Entrada suave solo al cambiar de pantalla, no al repintar la misma.
   if (vista.dataset.hash !== location.hash) {
     vista.dataset.hash = location.hash;
@@ -1097,6 +1132,7 @@ window.addEventListener('hashchange', (ev) => {
   if (a.startsWith('#/carta/') && de.startsWith('#/album/')) origen = de;
   if (!de.startsWith('#/carta/') && (a.startsWith('#/carta/') || a.startsWith('#/album/') || !de)) origen = de || '#/';
   dialogo.close();
+  if (a !== '#/') marcadas = null;
   window.scrollTo(0, 0);
   mostrar().then(() => { if (volviendo) window.scrollTo(0, posiciones.get(a) || 0); });
 });

@@ -369,6 +369,30 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return { borrada: true };
   });
 
+  // Pone el mismo sitio a muchas cartas de una vez. Las que quedan iguales en todo se juntan.
+  const ponerSitio = ({ ids, lugar }) => enOrden(async () => {
+    exigir(Array.isArray(ids) && ids.length > 0, 'Marca alguna carta.');
+    const marcadas = new Set(ids);
+    const donde = sitio(lugar);
+    const entradas = await almacen.todos('entradas');
+    const movidas = entradas.filter((e) => marcadas.has(e.id));
+    const quietas = entradas.filter((e) => !marcadas.has(e.id));
+    const cambios = [];
+    for (const e of movidas) {
+      const nueva = { ...e, lugar: donde };
+      const gemela = quietas.find((q) => misma(q, nueva) && (q.pagado ?? null) === (e.pagado ?? null) && (q.notas || '') === (e.notas || ''));
+      if (gemela) {
+        gemela.cantidad = Math.min(gemela.cantidad + e.cantidad, 9999);
+        cambios.push(['entradas', gemela.id, gemela], ['entradas', e.id]);
+      } else {
+        quietas.push(nueva);
+        cambios.push(['entradas', e.id, nueva]);
+      }
+    }
+    if (cambios.length) await almacen.lote(cambios);
+    return { cambiadas: movidas.length };
+  });
+
   // ---------- «Busco»: cartas que se quieren conseguir ----------
   const busco = () => meta('busco', []);
   const verBusco = async () => (await busco()).map((b) => ({ ...b, coleccion: coleccionEs(b.coleccion) }));
@@ -478,16 +502,43 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     const lista = await ventas();
     const venta = lista.find((v) => v.id === id);
     exigir(venta, 'Esa venta ya no está.');
+    const resto = ['meta', 'ventas', lista.filter((v) => v.id !== id)];
+    if (venta.cerrado) {
+      const cajasMias = await sellado();
+      const c = venta.cerrado;
+      const gemela = cajasMias.find((s) => s.producto === c.producto && s.pagado === c.pagado && s.lugar === c.lugar);
+      if (gemela) gemela.cantidad = Math.min(gemela.cantidad + venta.cantidad, 9999);
+      else cajasMias.push({ ...c, cantidad: venta.cantidad, id: cajasMias.some((s) => s.id === c.id) ? siguienteId(cajasMias) : c.id });
+      await almacen.lote([['meta', 'sellado', cajasMias], resto]);
+      await anotarValor();
+      return {};
+    }
     const entradas = await almacen.todos('entradas');
     const gemela = entradas.find((e) => misma(e, venta.entrada));
     const destino = gemela?.id ?? (entradas.some((e) => e.id === venta.entrada.id) ? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1 : venta.entrada.id);
     await almacen.lote([
       ['entradas', destino, gemela ? { ...gemela, cantidad: Math.min(gemela.cantidad + venta.cantidad, 9999) } : { ...venta.entrada, id: destino }],
-      ['meta', 'ventas', lista.filter((v) => v.id !== id)]]);
+      resto]);
     await anotarValor();
     return {};
   });
-  const verVentas = async () => (await ventas()).map((v) => ({ ...v, entrada: traducida(v.entrada) }));
+  const verVentas = async () => (await ventas()).map((v) => (v.entrada ? { ...v, entrada: traducida(v.entrada) } : v));
+  const siguienteId = (lista) => lista.reduce((n, x) => Math.max(n, x.id), 0) + 1;
+  const venderSellado = (id, { cantidad, precio }) => enOrden(async () => {
+    const lista = await sellado();
+    const s = lista.find((x) => x.id === id);
+    exigir(s, 'Ese producto ya no está.');
+    cantidadValida(cantidad);
+    exigir(cantidad <= s.cantidad, `Solo tienes ${s.cantidad}.`);
+    exigir(Number.isFinite(precio) && precio >= 0, 'Escribe por cuánto lo has vendido.');
+    const hechas = await ventas();
+    hechas.push({ id: siguienteId(hechas), fecha: new Date().toISOString(), cantidad, precio, cerrado: { ...s, cantidad } });
+    const quedan = s.cantidad - cantidad;
+    await almacen.lote([['meta', 'ventas', hechas],
+      ['meta', 'sellado', quedan ? lista.map((x) => (x.id === id ? { ...x, cantidad: quedan } : x)) : lista.filter((x) => x.id !== id)]]);
+    await anotarValor();
+    return { quedan };
+  });
 
   // ---------- Producto cerrado (cajas, sobres…) ----------
   const sellado = () => meta('sellado', []);
@@ -523,16 +574,46 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     await anotarValor();
     return {};
   });
+  const buscoCerrado = () => meta('buscoCerrado', []);
+  async function apuntarCerrado({ producto, maximo }) {
+    const catalogo = await cajas();
+    const fila = catalogo?.productos.find(([id]) => id === producto);
+    exigir(fila, 'No se han podido cargar los datos de ese producto. Prueba con conexión.');
+    const [, nombre, tipo, tendencia] = fila;
+    return enOrden(async () => {
+      const lista = await buscoCerrado();
+      const nuevo = { producto, nombre, tipo, maximo: maximoValido(maximo), precio: tendencia ?? null, precioDia: catalogo.fecha?.slice(0, 10) ?? null };
+      const previo = lista.find((b) => b.producto === producto);
+      if (previo) Object.assign(previo, { ...nuevo, maximo: nuevo.maximo ?? previo.maximo });
+      else lista.push({ ...nuevo, id: siguienteId(lista) });
+      await almacen.poner('meta', 'buscoCerrado', lista);
+      return {};
+    });
+  }
+  const cambiarBuscoCerrado = (id, { maximo }) => enOrden(async () => {
+    await almacen.poner('meta', 'buscoCerrado', (await buscoCerrado()).map((b) => (b.id === id ? { ...b, maximo: maximoValido(maximo) } : b)));
+    return {};
+  });
+  const borrarBuscoCerrado = (id) => enOrden(async () => {
+    await almacen.poner('meta', 'buscoCerrado', (await buscoCerrado()).filter((b) => b.id !== id));
+    return {};
+  });
+
+  // Precios del día para lo cerrado que tienes y el que buscas.
   async function actualizarSellado() {
-    if (!(await sellado()).length) return;
+    if (!(await sellado()).length && !(await buscoCerrado()).length) return;
     const catalogo = await cajas();
     if (!catalogo) return;
     const precios = new Map(catalogo.productos.map((p) => [p[0], p[3] ?? null]));
     const dia = catalogo.fecha?.slice(0, 10) ?? null;
+    const alDiaDe = (lista) => (lista.every((s) => !precios.has(s.producto) || (s.precio === precios.get(s.producto) && s.precioDia === dia))
+      ? null : lista.map((s) => (precios.has(s.producto) ? { ...s, precio: precios.get(s.producto), precioDia: dia } : s)));
     await enOrden(async () => {
-      const lista = await sellado();
-      if (lista.every((s) => !precios.has(s.producto) || (s.precio === precios.get(s.producto) && s.precioDia === dia))) return;
-      await almacen.poner('meta', 'sellado', lista.map((s) => (precios.has(s.producto) ? { ...s, precio: precios.get(s.producto), precioDia: dia } : s)));
+      const buscadas = alDiaDe(await buscoCerrado());
+      if (buscadas) await almacen.poner('meta', 'buscoCerrado', buscadas);
+      const mias = alDiaDe(await sellado());
+      if (!mias) return;
+      await almacen.poner('meta', 'sellado', mias);
       await anotarValor();
     });
   }
@@ -622,7 +703,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco(), ventas: await ventas(), sellado: await sellado() }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco(), ventas: await ventas(), sellado: await sellado(), buscoCerrado: await buscoCerrado() }
     };
   }
 
@@ -642,13 +723,16 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
           && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))))
       && (copia.meta.sellado === undefined || (Array.isArray(copia.meta.sellado)
         && copia.meta.sellado.every((s) => s && [s.id, s.producto, s.cantidad].every(Number.isInteger) && s.cantidad > 0 && texto(s.nombre))))
+      && (copia.meta.buscoCerrado === undefined || (Array.isArray(copia.meta.buscoCerrado)
+        && copia.meta.buscoCerrado.every((b) => b && [b.id, b.producto].every(Number.isInteger) && texto(b.nombre))))
       && (copia.meta.busco === undefined || (Array.isArray(copia.meta.busco)
         && copia.meta.busco.every((b) => b && Number.isInteger(b.id) && [b.cartaId, b.idioma, b.nombre].every(texto)
           && (b.imagen == null || (texto(b.imagen) && b.imagen.startsWith(IMAGENES))))))
       && (copia.meta.ventas === undefined || (Array.isArray(copia.meta.ventas)
         && copia.meta.ventas.every((v) => v && Number.isInteger(v.id) && Number.isInteger(v.cantidad) && Number.isFinite(v.precio)
-          && v.entrada && [v.entrada.cartaId, v.entrada.idioma, v.entrada.nombre].every(texto)
-          && (v.entrada.imagen == null || (texto(v.entrada.imagen) && v.entrada.imagen.startsWith(IMAGENES))))));
+          && (v.cerrado ? Number.isInteger(v.cerrado.producto) && texto(v.cerrado.nombre)
+            : v.entrada && [v.entrada.cartaId, v.entrada.idioma, v.entrada.nombre].every(texto)
+              && (v.entrada.imagen == null || (texto(v.entrada.imagen) && v.entrada.imagen.startsWith(IMAGENES)))))));
     if (!valida) {
       throw new ErrorCopia(copia?.formato === 1
         ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
@@ -673,7 +757,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   }
 
   return {
-    sellado, anadirSellado, cambiarSellado, borrarSellado, actualizarSellado, hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    ponerSitio, venderSellado, buscoCerrado, apuntarCerrado, cambiarBuscoCerrado, borrarBuscoCerrado, sellado, anadirSellado, cambiarSellado, borrarSellado, actualizarSellado, hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

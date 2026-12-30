@@ -144,3 +144,32 @@ test('móvil: el producto cerrado cuenta en el valor, va en la copia y «sin pre
   assert.equal((await otro.sellado()).length, 2);
   await assert.rejects(n.anadirSellado({ producto: 99, cantidad: 1 }));
 });
+
+test('móvil: poner sitio a varias junta solo las que son iguales en todo', async () => {
+  const n = nuevo();
+  await n.anadir({ ...alta, cantidad: 1, lugar: 'A' });
+  await n.anadir({ ...alta, cantidad: 2, lugar: 'B' });
+  await n.anadir({ ...alta, cantidad: 4, lugar: 'C', notas: 'regalo' });
+  const ids = (await n.listar()).map((c) => c.id);
+  await n.ponerSitio({ ids, lugar: 'Carpeta' });
+  assert.deepEqual((await n.listar()).map((c) => [c.lugar, c.cantidad, c.notas]).sort(), [['Carpeta', 3, ''], ['Carpeta', 4, 'regalo']]);
+});
+
+test('móvil: vender una caja se apunta, se deshace y viaja en la copia; las cajas buscadas se ponen al día', async () => {
+  let precio = 100;
+  const conCajas = () => crearNucleo({ almacen: almacenDePrueba(), pedir: async (ruta) => respuestas[ruta] ?? null,
+    cajas: async () => ({ fecha: '2026-03-01T00:00:00Z', productos: [[7, 'Caja 151', 'Caja de sobres', precio, 90]] }) });
+  const n = conCajas();
+  await n.anadirSellado({ producto: 7, cantidad: 2, pagado: 80 });
+  const [s] = await n.sellado();
+  assert.equal((await n.venderSellado(s.id, { cantidad: 2, precio: 110 })).quedan, 0);
+  assert.equal((await n.sellado()).length, 0);
+  const otro = conCajas();
+  await otro.restaurar(await n.copiaCompleta());
+  await otro.deshacerVenta((await otro.ventas())[0].id);
+  assert.deepEqual((await otro.sellado()).map((x) => [x.cantidad, x.pagado]), [[2, 80]]);
+  await n.apuntarCerrado({ producto: 7, maximo: 90 });
+  precio = 85;
+  await n.actualizarSellado();
+  assert.deepEqual((await n.buscoCerrado()).map((b) => [b.precio, b.maximo]), [[85, 90]]);
+});

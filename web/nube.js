@@ -61,7 +61,7 @@ async function huella(copia) {
   const bytes = new TextEncoder().encode(JSON.stringify({ ...copia, fecha: '' }));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-const vacia = (c) => !c.entradas.length && !c.meta.gradeadas?.length && !c.meta.busco?.length && !c.meta.ventas?.length && !c.meta.sellado?.length;
+const vacia = (c) => !c.entradas.length && !c.meta.gradeadas?.length && !c.meta.busco?.length && !c.meta.ventas?.length && !c.meta.sellado?.length && !c.meta.buscoCerrado?.length;
 
 let enCurso;
 // Sube la copia si ha cambiado. Nunca pisa sola una copia que no haya salido de este móvil: así un

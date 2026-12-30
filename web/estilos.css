@@ -197,3 +197,10 @@ dialog.zoom img { display: block; max-width: 96vw; max-height: 92dvh; border-rad
 .hueco .imagen { width: 100%; }
 .hueco img { -webkit-user-drag: none; }
 .hueco.vacio { aspect-ratio: 63 / 88; border: 1px dashed var(--borde); border-radius: 8px; }
+
+/* Marcar varias cartas para ponerles sitio. */
+.carta[aria-pressed] { position: relative; border-radius: 12px; }
+.carta[aria-pressed="true"] { outline: 3px solid var(--acento); outline-offset: 2px; }
+.carta[aria-pressed="true"]::before { content: "✓"; position: absolute; z-index: 2; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--acento); color: #111; font-weight: 700; display: grid; place-items: center; }
+.barra-sitio { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5; margin-top: 12px; padding: 10px; border: 2px solid var(--acento); border-radius: 14px; background: var(--fondo); }
+.barra-sitio label { margin: 6px 0; }

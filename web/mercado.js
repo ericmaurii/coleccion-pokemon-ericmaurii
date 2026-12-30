@@ -106,6 +106,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
               pintarComparador();
             } }, comparadas.has(p.id) ? 'En la comparativa' : 'Comparar'),
             h('button', { type: 'button', onclick: () => loTengo(p) }, 'Lo tengo'),
+            h('button', { type: 'button', onclick: () => loBusco(p) }, '⭐ Busco'),
             enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${p.id}`, 'Ver ofertas')))));
     }
     texto.addEventListener('input', pintar);
@@ -138,6 +139,23 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
       h('label', {}, 'Lo que pagaste por cada uno (€, opcional)', pagado),
       h('label', {}, 'Dónde lo guardas (opcional)', lugar, h('datalist', { id: 'lugares' }, usados.map((v) => h('option', { value: v })))),
       h('div', { class: 'botones' }, h('button', { class: 'principal' }, 'Guardar'),
+        h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
+    dialogo.showModal();
+  }
+
+  // Una caja que quieres: se te avisa cuando baje a tu precio.
+  function loBusco(p) {
+    const maximo = h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal' });
+    dialogo.replaceChildren(h('form', { onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      await api('/api/busco-cerrado', { method: 'POST', body: { producto: p.id, maximo: maximo.value === '' ? null : Number(maximo.value) } });
+      dialogo.close();
+      avisar('Apuntado en «Busco».');
+    }) },
+      h('h1', {}, p.nombre),
+      h('p', { class: 'suave' }, `${p.tipo} · ${p.tendencia == null ? 'ahora sin precio de tendencia' : `tendencia ${euros(p.tendencia)}`}`),
+      h('label', {}, 'Pagarías hasta (€, opcional)', maximo),
+      h('div', { class: 'botones' }, h('button', { class: 'principal' }, 'Apuntar'),
         h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
     dialogo.showModal();
   }

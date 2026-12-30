@@ -35,6 +35,12 @@ const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
+  ['POST', /^\/api\/coleccion\/sitio$/, ({ body }) => nucleo.ponerSitio(body)],
+  ['POST', /^\/api\/sellado\/(\d+)\/vender$/, ({ p, body }) => nucleo.venderSellado(Number(p[0]), body)],
+  ['GET', /^\/api\/busco-cerrado$/, () => nucleo.buscoCerrado()],
+  ['POST', /^\/api\/busco-cerrado$/, ({ body }) => nucleo.apuntarCerrado(body)],
+  ['PUT', /^\/api\/busco-cerrado\/(\d+)$/, ({ p, body }) => nucleo.cambiarBuscoCerrado(Number(p[0]), body)],
+  ['DELETE', /^\/api\/busco-cerrado\/(\d+)$/, ({ p }) => nucleo.borrarBuscoCerrado(Number(p[0]))],
   ['GET', /^\/api\/sellado$/, () => nucleo.sellado()],
   ['POST', /^\/api\/sellado$/, ({ body }) => nucleo.anadirSellado(body)],
   ['PUT', /^\/api\/sellado\/(\d+)$/, ({ p, body }) => nucleo.cambiarSellado(Number(p[0]), body)],

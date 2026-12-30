@@ -95,7 +95,9 @@ Al escanear, la pantalla no se apaga y hay botón de linterna si el móvil lo pe
 - **Cerrado:** en Mercado → Cajas, «Lo tengo» apunta una caja o un sobre; su precio de tendencia suma al valor de la colección.
 - **Dónde está:** cada carta puede llevar su sitio (carpeta, caja…), con filtro y buscador.
 - **Carpeta:** en un álbum, «Ver como carpeta» enseña páginas de 4, 9 o 12 huecos.
-- **Busco:** «Enviar la lista» comparte las que te faltan, sin precios.
+- **Busco:** «Enviar la lista» comparte las que te faltan, sin precios. También admite cajas y sobres («⭐ Busco» en Mercado → Cajas), con aviso al bajar a tu precio.
+- **Sitio a varias:** «📍 Poner sitio a varias» marca cartas en la colección y les pone el mismo sitio.
+- **Ventas de cerrado:** «La he vendido» en Cerrado lo apunta en Ventas y se puede deshacer.
 
 ## Sin cobertura
 
