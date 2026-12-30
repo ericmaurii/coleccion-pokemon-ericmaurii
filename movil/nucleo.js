@@ -634,19 +634,6 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     await almacen.poner('meta', 'escaneos', [...await meta('escaneos', []),
       { fecha: new Date().toISOString(), cartaId, texto: puesto('texto'), imagen: puesto('imagen'), combinado: puesto('combinado') }]);
   }
-  async function aciertos() {
-    const filas = await meta('escaneos', []);
-    const de = (m) => {
-      const usadas = filas.filter((f) => f[m] !== undefined);
-      return {
-        total: usadas.length,
-        primera: usadas.filter((f) => f[m] === 1).length,
-        entreTres: usadas.filter((f) => f[m] !== null && f[m] <= 3).length
-      };
-    };
-    return { total: filas.length, texto: de('texto'), imagen: de('imagen'), combinado: de('combinado') };
-  }
-
   // ---------- Copias ----------
   const csv = async () => escribirCsv(await listar());
 
@@ -758,6 +745,6 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   return {
     ponerSitio, venderSellado, buscoCerrado, apuntarCerrado, cambiarBuscoCerrado, borrarBuscoCerrado, sellado, anadirSellado, cambiarSellado, borrarSellado, actualizarSellado, hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, csv, importarCsv, copiaCompleta, restaurar
   };
 }

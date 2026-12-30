@@ -1,3 +1,4 @@
+import { icono } from './iconos.js';
 // Campos para apuntar que una carta está gradeada: empresa, nota, certificado y lo que vale.
 import { EMPRESAS } from './mercado.js';
 import { clave } from './fuente.js';
@@ -21,7 +22,7 @@ export function camposGradeo({ h, previo }) {
     certificado.value = hallado.certificado;
     if (hallado.empresa) { empresa.value = hallado.empresa; pintar(); }
     info.textContent = `Certificado ${hallado.certificado} leído.${hallado.empresa ? '' : ' Elige la empresa.'} La nota escríbela como sale en la etiqueta.`;
-  } }, '▥ Leer código de la funda');
+  } }, icono('codigo'), 'Leer código de la funda');
   const caja = h('div', {},
     h('div', { class: 'campos' }, h('label', {}, 'Nota', nota), h('label', {}, 'N.º de certificado', certificado)), info, comoSeValora,
     h('details', {}, h('summary', {}, 'Poner el valor a mano (si no hay dato)'), h('label', {}, 'Valor gradeada (€)', valor)));

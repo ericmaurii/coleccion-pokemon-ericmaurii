@@ -234,3 +234,12 @@ button.enlace:disabled { color: var(--suave); text-decoration: none; }
 .enlaces a { font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
 details.info summary { padding: 4px 0; color: var(--suave); font-size: .85rem; }
 details.info p { margin: 2px 0 8px; }
+
+/* Iconos propios. */
+.ico { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.3em; margin-right: .35em; }
+.ico svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.acceso .ico { width: 28px; height: 28px; margin: 0; }
+.ancho-total .ico { margin: 0; width: 24px; height: 24px; }
+.barra .ico { width: 26px; height: 26px; margin: 0; }
+.barra .ico svg { width: 100%; height: 100%; }
+.barra a:not(.activa) .ico { opacity: .8; }

@@ -2,6 +2,7 @@
 
 import { dinero, aEuros, simbolo, deDolares, hayDolar, avisoCambio } from './moneda.js';
 import { camposGradeo, etiquetaGradeo } from './gradeo.js';
+import { icono } from './iconos.js';
 import { leerCodigo } from './codigo.js';
 import { clave, ventasDe as ventasPsa } from './fuente.js';
 
@@ -100,7 +101,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
           h('span', {}, p.tendencia == null ? [h('b', {}, `desde ${euros(p.desde)}`), ` · sin tendencia · ${p.tipo}`] : [h('b', {}, euros(p.tendencia)), ` tendencia · desde ${euros(p.desde)} · ${p.tipo}`]),
           h('div', { class: 'botones' },
             h('button', { type: 'button', onclick: () => loTengo(p) }, 'Lo tengo'),
-            h('button', { type: 'button', onclick: () => loBusco(p) }, '⭐ Busco')),
+            h('button', { type: 'button', onclick: () => loBusco(p) }, icono('busco'), 'Busco')),
           h('div', { class: 'enlaces' },
             h('button', { type: 'button', class: 'enlace', disabled: comparadas.has(p.id) || null, onclick: () => {
               if (comparadas.size >= 4) return avisar('Compara como mucho cuatro a la vez.');
@@ -116,7 +117,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     pintar();
     pintarComparador();
     return [h('h1', {}, 'Mercado'), pestanas('cajas'),
-      h('details', { class: 'info' }, h('summary', {}, `ⓘ Precios orientativos del ${fechaCorta(cajas.fecha.slice(0, 10))}`),
+      h('details', { class: 'info' }, h('summary', {}, icono('info'), `Precios orientativos del ${fechaCorta(cajas.fecha.slice(0, 10))}`),
         h('p', { class: 'suave' }, `Son de Cardmarket. ${avisoCambio()} No distinguen el idioma ni incluyen el envío, y «desde» puede ser una oferta en mal estado o en otro idioma. Toca «Comparar» en dos o más productos para ver cuál te conviene.`)),
       comparador, texto, h('div', { class: 'campos' }, tipo, orden), lista];
   }
@@ -220,7 +221,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     const escanearFunda = h('button', { type: 'button', onclick: intentar(async () => {
       const hallado = await leerCodigo({ h });
       if (hallado) mostrarFunda(hallado);
-    }) }, '▥ Leer el código de una funda');
+    }) }, icono('codigo'), 'Leer el código de una funda');
     const aMano = h('input', { inputmode: 'numeric', maxlength: 14, placeholder: 'O escribe el n.º de certificado', 'aria-label': 'Número de certificado de una funda', onchange: () => {
       const certificado = aMano.value.replace(/\s/g, '');
       if (certificado) mostrarFunda({ empresa: '', certificado });

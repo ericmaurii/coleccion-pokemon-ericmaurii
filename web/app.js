@@ -2,6 +2,7 @@ import { api, imagenPropia, descarga, textoCopias, alArrancar, copiarAhora } fro
 import * as nube from './nube.js';
 import { crearListas } from './listas.js';
 import { verAyuda } from './ayuda.js';
+import { icono } from './iconos.js';
 import { sobrantes, alPrecio } from './comun/listas.js';
 import { escanearEnVivo, hayCamara } from './vivo.js';
 import { crearMercado } from './mercado.js';
@@ -160,7 +161,7 @@ async function verColeccion() {
       h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`),
       h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`),
       h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio)),
-      c.lugar && h('span', { class: 'suave' }, `📍 ${c.lugar}`)
+      c.lugar && h('span', { class: 'suave' }, [icono('lugar'), c.lugar])
     )).map((carta, i) => (marcadas ? marcable(carta, lista[i].id) : carta)) : [h('p', { class: 'suave ancho' }, cartas.length ? 'Ninguna carta cumple esos filtros.' : 'Todavía no hay cartas.')]));
   }
 
@@ -239,24 +240,9 @@ async function verColeccion() {
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
     h('div', { class: 'herramientas' }, panel,
-      opciones.mercado && !marcadas && h('button', { type: 'button', class: 'enlace', onclick: () => { marcadas = new Set(); mostrar(); } }, '📍 Poner sitio a varias')),
+      opciones.mercado && !marcadas && h('button', { type: 'button', class: 'enlace', onclick: () => { marcadas = new Set(); mostrar(); } }, icono('lugar'), 'Poner sitio a varias')),
     marcadas && h('p', { class: 'veredicto' }, 'Toca las cartas y abajo escribe dónde las guardas. Con los filtros eliges cuáles ver.'),
     rejilla, !marcadas && enlaceAyuda(), barraSitio];
-}
-
-// Iconos de línea, como los de la barra de abajo. Son dibujos fijos de la app.
-const DIBUJOS = {
-  buscar: '<circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4 4"/>',
-  album: '<path d="M5 4h13v16H6a1.500 1.500 0 0 1-1.500-1.500v-13A1.500 1.500 0 0 1 6 4M9 4v16"/>',
-  busco: '<path d="m12 4 2.400 5 5.400.700-4 3.800 1 5.400L12 16.300l-4.800 2.600 1-5.400-4-3.800 5.400-.700z"/>',
-  repetidas: '<path d="M5 9h13l-3-3M19 15H6l3 3"/>',
-  ventas: '<circle cx="12" cy="12" r="8"/><path d="M15 9a4 4 0 1 0 0 6M7 11h6M7 13.500h5"/>',
-  cerrado: '<path d="m12 3 8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/>'
-};
-function icono(nombre) {
-  const caja = h('span', { class: 'icono', 'aria-hidden': 'true' });
-  caja.innerHTML = `<svg viewBox="0 0 24 24">${DIBUJOS[nombre]}</svg>`;
-  return caja;
 }
 
 function accesos(aPrecio = 0, repetidas = 0) {
@@ -266,14 +252,14 @@ function accesos(aPrecio = 0, repetidas = 0) {
     uno('#/albumes', 'album', 'Álbumes'),
     opciones.mercado && [uno('#/busco', 'busco', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', 'repetidas', 'Repetidas', repetidas), uno('#/ventas', 'ventas', 'Ventas'), uno('#/cerrado', 'cerrado', 'Cerrado')]);
 }
-const enlaceAyuda = () => opciones.mercado && h('p', { class: 'ayuda' }, h('a', { href: '#/ayuda' }, '❓ Cómo se usa'));
+const enlaceAyuda = () => opciones.mercado && h('p', { class: 'ayuda' }, h('a', { href: '#/ayuda' }, icono('ayuda'), 'Cómo se usa'));
 const avisoSinRed = () => (navigator.onLine === false
   ? h('p', { class: 'aviso-copia' }, 'Sin conexión: ves lo que está guardado en el móvil.') : null);
 
 // Si la copia automática está fallando, se dice aquí y no solo en Copias.
 function avisoNube() {
   const motivo = opciones.mercado && nube.problema();
-  return motivo ? h('div', { class: 'aviso-copia' }, h('p', {}, h('strong', {}, '⚠ La copia en GitHub está fallando. '), motivo),
+  return motivo ? h('div', { class: 'aviso-copia' }, h('p', {}, h('strong', {}, icono('alerta'), 'La copia en GitHub está fallando. '), motivo),
     h('a', { class: 'boton principal', href: '#/copias' }, 'Arreglarlo')) : null;
 }
 
@@ -392,7 +378,7 @@ async function verAlbum(codigo) {
     } finally {
       apuntar.disabled = false;
     }
-  }) }, `⭐ Apuntar en «Busco» las ${faltan.length} que faltan`);
+  }) }, icono('busco'), `Apuntar en «Busco» las ${faltan.length} que faltan`);
   return [h('p', {}, h('a', { href: '#/albumes' }, '← Todas las colecciones')), h('h1', {}, album.nombre),
     h('p', {}, `Tienes ${album.cartas.length - faltan.length} de ${album.cartas.length}.`),
     barraProgreso(album.cartas.length - faltan.length, album.cartas.length),
@@ -401,7 +387,7 @@ async function verAlbum(codigo) {
       carpeta.activa = !carpeta.activa;
       localStorage.setItem('vistaCarpeta', carpeta.activa ? '1' : '');
       mostrar();
-    } }, carpeta.activa ? '▦ Ver todas seguidas' : '📖 Ver como carpeta')),
+    } }, carpeta.activa ? [icono('rejilla'), 'Ver todas seguidas'] : [icono('carpeta'), 'Ver como carpeta'])),
     carpeta.activa ? vistaCarpeta({ ...album, id }, mias) : h('div', { class: 'rejilla' }, album.cartas.map((c) => h(mias.has(c.id) ? 'a' : 'div',
       { class: `carta${mias.has(c.id) ? '' : ' falta'}`, href: mias.has(c.id) ? `#/carta/${mias.get(c.id).id}` : null },
       imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
@@ -438,7 +424,7 @@ async function verCarta(id) {
   const ganancia = c.pagado != null && c.precio != null ? c.precio - c.pagado : null;
   const vendidas = opciones.mercado && h('input', { type: 'number', min: 1, max: c.cantidad, inputmode: 'numeric', value: 1 });
   const cobrado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', required: true });
-  const venta = opciones.mercado && h('details', { class: 'venta' }, h('summary', {}, '💶 La he vendido'),
+  const venta = opciones.mercado && h('details', { class: 'venta' }, h('summary', {}, icono('ventas'), 'La he vendido'),
     h('form', { onsubmit: intentar(async (ev) => {
       ev.preventDefault();
       const r = await api(`/api/coleccion/${c.id}/vender`, { method: 'POST', body: { cantidad: Number(vendidas.value), precio: Number(cobrado.value) } });
@@ -573,7 +559,7 @@ async function elegir(carta, escaneo) {
   }) });
 
   const maximo = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal' });
-  const quiero = opciones.mercado && h('details', {}, h('summary', {}, '⭐ No la tengo: la busco'),
+  const quiero = opciones.mercado && h('details', {}, h('summary', {}, icono('busco'), 'No la tengo: la busco'),
     h('label', {}, 'Pagarías hasta (€, opcional)', maximo),
     h('button', { type: 'button', onclick: intentar(async () => {
       await api('/api/busco', { method: 'POST', body: { idioma: ficha.idioma, cartaId: ficha.id, version: version.value,
@@ -733,10 +719,9 @@ async function verAnadir() {
     h('h1', {}, 'Añadir carta'),
     h('div', { class: 'botones' },
       hayCamara()
-        ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => abrirCamara()) }, '📷 Escanear')
-        : boton('📷 Hacer foto', true, 'principal'),
+        ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => abrirCamara()) }, icono('camara'), 'Escanear')
+        : boton([icono('camara'), 'Hacer foto'], true, 'principal'),
       boton('Subir una foto', false)),
-    await tablaAciertos().catch(() => ''),
     h('form', { onsubmit: (ev) => { ev.preventDefault(); clearTimeout(espera); buscar(); } },
       h('div', { class: 'campos' },
         h('label', { class: 'ancho' }, 'Nombre en español (o número como 025/165)', h('input', { type: 'search', value: busqueda.texto, oninput: escribir('texto') })),
@@ -766,7 +751,7 @@ function abrirCamara(consulta = false) {
 }
 // En una tienda o una feria: mirar si ya la tienes y cuánto vale, sin guardar nada.
 const botonLaTengo = () => opciones.mercado && hayCamara()
-  && h('p', {}, h('button', { type: 'button', class: 'principal ancho-total', onclick: intentar(() => abrirCamara(true)) }, icono('buscar'), '¿La tengo?'));
+  && h('p', {}, h('button', { type: 'button', class: 'principal ancho-total', onclick: intentar(() => abrirCamara(true)) }, icono('lupa'), '¿La tengo?'));
 
 // ---------- Escáner ----------
 let escaneoPendiente; // si no está entre las propuestas y la buscas a mano, cuenta como fallo
@@ -854,15 +839,6 @@ function proponer(r) {
       : h('p', {}, 'No he reconocido la carta. Prueba con más luz, sin reflejos y sobre un fondo liso.'),
     h('div', { class: 'botones' }, cerrar));
   dialogo.scrollTop = 0;
-}
-
-async function tablaAciertos() {
-  const a = await api('/api/escaner/aciertos');
-  if (!a.total) return '';
-  const fila = (nombre, m) => [h('dt', {}, nombre),
-    h('dd', {}, `${m.primera} a la primera · ${m.entreTres} entre las tres primeras (de ${m.total ?? a.total})`)];
-  return h('details', {}, h('summary', {}, `Aciertos del escáner (${a.total} cartas)`),
-    h('dl', {}, fila('Leyendo el texto', a.texto), fila('Comparando imágenes', a.imagen), fila('Las dos juntas (la que usa la app)', a.combinado)));
 }
 
 // ---------- Precios ----------
@@ -1139,6 +1115,10 @@ window.addEventListener('copia-fallida', () => { if (['', '#/'].includes(locatio
 
 dialogo.addEventListener('close', () => { dialogo.classList.remove('zoom'); dialogo.replaceChildren(); });
 alArrancar();
+// La barra de abajo usa los mismos dibujos que el resto de la app.
+for (const [ruta, dibujo] of Object.entries({ coleccion: 'rejilla', anadir: 'anadir', mercado: 'mercado', precios: 'subida', copias: 'copias' })) {
+  document.querySelector(`[data-ruta="${ruta}"] svg`).replaceWith(icono(dibujo));
+}
 // Ningún fallo se queda callado.
 window.addEventListener('unhandledrejection', (ev) => avisar(ev.reason?.message || 'Algo ha fallado.'));
 // Al volver de una carta (o de un álbum) se vuelve al mismo punto de la lista, no arriba del todo.

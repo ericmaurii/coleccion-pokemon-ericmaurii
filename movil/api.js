@@ -81,7 +81,6 @@ const RUTAS = [
   ['GET', /^\/api\/precios$/, () => nucleo.resumenPrecios()],
   ['POST', /^\/api\/precios\/actualizar$/, () => { nucleo.actualizar({ todas: true }); return nucleo.resumenPrecios(); }],
   ['PUT', /^\/api\/precios\/ajustes$/, ({ body }) => nucleo.cambiarDias(body.dias)],
-  ['GET', /^\/api\/escaner\/aciertos$/, () => nucleo.aciertos()],
   ['POST', /^\/api\/escaner\/preparar$/, () => escaner.calentar()],
   ['POST', /^\/api\/escaner\/esquinas$/, ({ body }) => escaner.esquinas(body.foto)],
   ['POST', /^\/api\/escaner\/identificar$/, ({ body }) => {

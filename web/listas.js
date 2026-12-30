@@ -1,9 +1,10 @@
 // Pantallas «Busco» (cartas que quieres) y «Para vender o cambiar» (las que te sobran).
 import { sobrantes, alPrecio } from './comun/listas.js';
+import { icono } from './iconos.js';
 
 export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, mostrar, idiomas, titulo, avisoPrecio }) {
   // La explicación queda a un toque; lo importante, a la vista.
-  const info = (resumen, texto) => h('details', { class: 'info' }, h('summary', {}, `ⓘ ${resumen}`), h('p', { class: 'suave' }, texto));
+  const info = (resumen, texto) => h('details', { class: 'info' }, h('summary', {}, icono('info'), resumen), h('p', { class: 'suave' }, texto));
   const volver = () => h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección'));
   const detalle = (c) => `${c.coleccion} · ${c.numero} · ${idiomas()[c.idioma]} · ${c.version}`;
 
@@ -57,13 +58,13 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const elegir = h('select', { 'aria-label': 'Colección', onchange: () => { filtro = elegir.value; mostrar(); } },
       h('option', { value: '' }, 'Todas las colecciones'), colecciones.map((c) => h('option', { value: c }, c)));
     elegir.value = filtro;
-    return [volver(), h('h1', {}, '⭐ Busco'),
+    return [volver(), h('h1', {}, icono('busco'), 'Busco'),
       info('Precios orientativos', `Cartas que quieres conseguir. Se te avisa cuando bajan a tu precio. ${avisoPrecio()}`),
       h('p', {}, h('a', { class: 'boton principal', href: '#/anadir' }, 'Buscar una carta para apuntar')),
       !lista.length && !cajas.length && h('p', { class: 'suave' }, 'Aún no hay ninguna. Busca una carta en «Añadir» y toca «Apuntar en Busco», o una caja en Mercado → Cajas.'),
       colecciones.length > 1 && h('p', {}, elegir),
       faltan.length + (filtro ? 0 : cajas.length) > 0 && h('p', {}, h('button', { type: 'button', onclick: intentar(() => compartir(textoBusco(faltan, filtro ? [] : cajas))) }, 'Enviar la lista')),
-      !filtro && cajas.length > 0 && [h('h2', {}, '📦 Cajas y sobres'), ...cajas.map(cajaBuscada), lista.length > 0 && h('h2', {}, 'Cartas')],
+      !filtro && cajas.length > 0 && [h('h2', {}, icono('cerrado'), 'Cajas y sobres'), ...cajas.map(cajaBuscada), lista.length > 0 && h('h2', {}, 'Cartas')],
       faltan.length > 0 && h('p', { class: 'veredicto' }, `Conseguir ${faltan.length === 1 ? 'la que falta' : `las ${faltan.length} que faltan`}: unos ${euros(sin === faltan.length ? null : total)}${sin && sin < faltan.length ? ` (${sin} sin precio, no cuentan)` : ''}.`),
       (conseguidas > 0 || (filtro && visibles.length > 1)) && h('div', { class: 'botones' },
         conseguidas > 0 && h('button', { type: 'button', onclick: intentar(() => quitar(visibles.filter((b) => !faltan.includes(b)))) }, `Quitar las que ya tengo (${conseguidas})`),
@@ -104,7 +105,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const copias = filas.reduce((n, c) => n + c.sobran, 0);
     const sin = filas.reduce((n, c) => n + (c.precio == null ? c.sobran : 0), 0);
     const total = copias === sin ? null : filas.reduce((n, c) => n + c.sobran * (c.precio ?? 0), 0);
-    const cabecera = [volver(), h('h1', {}, '🔁 Para vender o cambiar'),
+    const cabecera = [volver(), h('h1', {}, icono('repetidas'), 'Para vender o cambiar'),
       info('Precios orientativos', `Las copias que te sobran: de cada versión te quedas una, la gradeada o la de mejor estado. ${avisoPrecio()}`)];
     if (!filas.length) return [...cabecera, h('p', {}, 'No tienes ninguna carta repetida.')];
     return [...cabecera,
@@ -122,7 +123,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const conCoste = ventas.filter((v) => de(v).pagado != null);
     const ganado = conCoste.reduce((n, v) => n + v.cantidad * (v.precio - de(v).pagado), 0);
     const cuantas = (filas, una, varias) => { const n = filas.reduce((s, v) => s + v.cantidad, 0); return n && `${n} ${n === 1 ? una : varias}`; };
-    return [volver(), h('h1', {}, '💶 Mis ventas'),
+    return [volver(), h('h1', {}, icono('ventas'), 'Mis ventas'),
       !ventas.length && h('p', { class: 'suave' }, 'Aún no has apuntado ninguna. Abre una carta de tu colección, o entra en «Cerrado», y toca «La he vendido».'),
       ventas.length > 0 && h('div', { class: 'marcador' }, h('span', {}, 'Has ingresado'), h('strong', {}, euros(ingresado)),
         h('span', {}, [cuantas(ventas.filter((v) => v.entrada), 'carta vendida', 'cartas vendidas'),
@@ -147,7 +148,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const conPrecio = lista.filter((s) => s.precio != null);
     const comprados = conPrecio.filter((s) => s.pagado != null);
     const unidades = lista.reduce((n, s) => n + s.cantidad, 0);
-    return [volver(), h('h1', {}, '📦 Producto cerrado'),
+    return [volver(), h('h1', {}, icono('cerrado'), 'Producto cerrado'),
       info('Precios orientativos', 'Cajas, sobres y latas sin abrir. El precio es la «tendencia» de Cardmarket y no distingue el idioma.'),
       lista.length > 0 && h('div', { class: 'marcador' }, h('span', {}, 'Valor de lo cerrado'),
         h('strong', {}, euros(conPrecio.length ? suma(conPrecio, 'precio') : null)), h('span', {}, `${unidades} ${unidades === 1 ? 'producto' : 'productos'}`)),
@@ -165,7 +166,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
         });
         const vendidas = h('input', { type: 'number', min: 1, max: s.cantidad, inputmode: 'numeric', value: 1 });
         const cobrado = h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', required: true });
-        const venta = h('details', { class: 'venta' }, h('summary', {}, '💶 La he vendido'),
+        const venta = h('details', { class: 'venta' }, h('summary', {}, icono('ventas'), 'La he vendido'),
           h('form', { onsubmit: intentar(async (ev) => {
             ev.preventDefault();
             await api(`/api/sellado/${s.id}/vender`, { method: 'POST', body: { cantidad: Number(vendidas.value), precio: Number(cobrado.value) } });

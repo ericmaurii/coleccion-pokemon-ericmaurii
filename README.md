@@ -133,8 +133,6 @@ En la pestaña **Añadir**, pulsa **Hacer foto** (o **Subir una foto**):
 
 Sale mejor con luz de día, sin reflejos, sobre un fondo liso de otro color y con la carta fuera de la funda. El primer escaneo necesita internet y tarda más: descarga un modelo de reconocimiento (unos 25 MB). Las fotos no se guardan ni salen de tu PC. No reconoce cartas japonesas.
 
-Debajo de los botones, **Aciertos del escáner** cuenta cuántas veces acertó cada método con tus cartas.
-
 ## Copias de seguridad
 
 En la pestaña **Copias**:

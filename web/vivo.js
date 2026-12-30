@@ -1,5 +1,7 @@
 // Escaneo en vivo: la cámara busca la carta, dispara sola, la reconoce y espera un toque para
 // guardar. Nunca guarda sin ese toque.
+import { icono } from './iconos.js';
+
 const RECONOCIDA = 0.65; // por debajo, lo que hay delante no se parece a ninguna carta
 const QUIETA = 0.025; // cuánto pueden moverse las esquinas entre dos miradas (fracción de la imagen)
 
@@ -59,9 +61,9 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         await pista.applyConstraints({ advanced: [{ torch: !encendida }] });
         encendida = !encendida;
         linterna.setAttribute('aria-pressed', String(encendida));
-        linterna.textContent = encendida ? '🔦 Apagar' : '🔦 Luz';
+        linterna.replaceChildren(icono('luz'), encendida ? 'Apagar' : 'Luz');
       } catch { avisar('No se pudo encender la linterna.'); }
-    } }, '🔦 Luz');
+    } }, icono('luz'), 'Luz');
     panel.querySelector('.tanda').append(linterna);
   }
 
@@ -230,9 +232,9 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         caja.classList.toggle('a-precio', !copias);
         caja.replaceChildren(...[
           h('p', { class: 'veredicto' }, copias ? `✓ Sí, la tienes: ${copias} ${copias === 1 ? 'copia' : 'copias'}` : '✗ No la tienes'),
-          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}${c.precio == null ? '' : ` · ${euros(c.precio)}`}${c.lugar ? ` · 📍 ${c.lugar}` : ''}`)),
+          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}${c.precio == null ? '' : ` · ${euros(c.precio)}`}`, c.lugar && [' · ', icono('lugar'), c.lugar])),
           otrasMismoNombre > 0 && h('span', { class: 'suave' }, `Tienes ${otrasMismoNombre} ${otrasMismoNombre === 1 ? 'carta' : 'cartas'} más de ${nombre}, de otras colecciones.`),
-          buscada && h('span', {}, buscada.maximo != null ? `⭐ La buscas: pagarías hasta ${euros(buscada.maximo)}.` : '⭐ La tienes en «Busco».')
+          buscada && h('span', {}, icono('busco'), buscada.maximo != null ? `La buscas: pagarías hasta ${euros(buscada.maximo)}.` : 'La tienes en «Busco».')
         ].filter(Boolean));
       }).catch((error) => { caja.textContent = error.message; });
       return caja;
