@@ -147,3 +147,6 @@ dialog .vivo { z-index: 50; }
 .accesos > * { min-width: 45%; text-align: center; }
 .producto.a-precio { border: 2px solid var(--acento); }
 .producto .hallada img { max-width: 90px; }
+
+.ancho-total { width: 100%; }
+details.venta { margin-top: 14px; }

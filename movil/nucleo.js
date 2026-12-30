@@ -364,6 +364,38 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   const precioBusco = (precio) => ({ precio: precio?.trend ?? null, precioDia: precio?.dia ?? null, consultado: new Date().toISOString() });
   const maximoValido = (v) => (Number.isFinite(v) && v > 0 ? v : null);
 
+  // Apunta de golpe las cartas que faltan de una colección, con su primera versión con precio.
+  async function apuntarFaltan({ idioma, ids, avance = () => {} }) {
+    exigir(Object.hasOwn(IDIOMAS, idioma) && Array.isArray(ids) && ids.length <= 1000, 'Datos no válidos.');
+    const nuevas = [];
+    let siguiente = 0, hechas = 0, fallos = 0;
+    const yaEsta = new Set((await busco()).map((b) => `${b.idioma}/${b.cartaId}`));
+    const cola = ids.filter((id) => !yaEsta.has(`${idioma}/${id}`));
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (siguiente < cola.length) {
+        const id = cola[siguiente++];
+        try {
+          const f = await ficha(idioma, id);
+          const { conocidas, otras } = f.versiones;
+          const elegida = conocidas.find((v) => v.precio) || conocidas[0] || otras[0];
+          nuevas.push({ ...datosBusco(f, elegida), maximo: null, ...precioBusco(elegida.precio) });
+        } catch { fallos++; }
+        avance(++hechas, cola.length);
+      }
+    }));
+    await enOrden(async () => {
+      const lista = await busco();
+      let n = lista.reduce((m, b) => Math.max(m, b.id), 0);
+      await almacen.poner('meta', 'busco', [...lista, ...nuevas.map((b) => ({ ...b, id: ++n }))]);
+    });
+    return { apuntadas: nuevas.length, fallos };
+  }
+
+  const datosBusco = (f, version) => ({
+    cartaId: f.id, idioma: f.idioma, nombre: f.nombre, nombreEs: f.nombreEs || '', numero: String(f.numero), coleccion: f.coleccion,
+    imagen: f.imagen || null, tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, version: etiquetaVersion(version)
+  });
+
   async function apuntar({ idioma, cartaId, version, maximo, nombreEs, repuesto }) {
     exigir(Object.hasOwn(IDIOMAS, idioma), 'Datos no válidos.');
     const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
@@ -371,10 +403,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return enOrden(async () => {
       const lista = await busco();
       const nueva = {
-        cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, nombreEs: ficha.nombreEs || String(nombreEs || '').slice(0, 80),
-        numero: String(ficha.numero), coleccion: ficha.coleccion, imagen: ficha.imagen || prestada,
-        tipo: elegida.tipo, primeraEdicion: elegida.primeraEdicion, extra: elegida.extra, version: etiquetaVersion(elegida),
-        maximo: maximoValido(maximo), ...precioBusco(elegida.precio)
+        ...datosBusco(ficha, elegida), nombreEs: ficha.nombreEs || String(nombreEs || '').slice(0, 80),
+        imagen: ficha.imagen || prestada, maximo: maximoValido(maximo), ...precioBusco(elegida.precio)
       };
       const previa = lista.find((b) => b.idioma === nueva.idioma && b.cartaId === nueva.cartaId && claveVersion(b) === claveVersion(nueva));
       if (previa) Object.assign(previa, { ...nueva, maximo: nueva.maximo ?? previa.maximo });
@@ -392,15 +422,18 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {};
   });
   async function actualizarBusco(todas = false) {
-    for (const b of await busco()) {
-      if (!todas && alDia(b.consultado)) continue;
-      let precios;
-      try { precios = await preciosDe(b.idioma, b.cartaId); } catch { return; } // sin conexión: otro día
-      const nuevo = precioBusco(precios.get(claveVersion(b)));
-      await enOrden(async () => {
-        await almacen.poner('meta', 'busco', (await busco()).map((x) => (x.id === b.id ? { ...x, ...nuevo } : x)));
-      });
-    }
+    const cola = (await busco()).filter((b) => todas || !alDia(b.consultado));
+    const nuevos = new Map();
+    let siguiente = 0, fallos = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (siguiente < cola.length && fallos < 5) { // sin conexión: otro día
+        const b = cola[siguiente++];
+        try { nuevos.set(b.id, precioBusco((await preciosDe(b.idioma, b.cartaId)).get(claveVersion(b)))); } catch { fallos++; }
+      }
+    }));
+    if (nuevos.size) await enOrden(async () => {
+      await almacen.poner('meta', 'busco', (await busco()).map((x) => ({ ...x, ...nuevos.get(x.id) })));
+    });
   }
 
   // Cartas cuyo precio ha cambiado entre las dos últimas consultas.
@@ -414,6 +447,37 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     // La misma carta en dos estados comparte precio: se cuenta una vez.
     return [...new Map(filas.map((f) => [f.clave, f])).values()];
   }
+
+  // ---------- Ventas ----------
+  const ventas = () => meta('ventas', []);
+  // La carta vendida sale de la colección y queda apuntada, con todo lo necesario para deshacerlo.
+  const vender = (id, { cantidad, precio }) => enOrden(async () => {
+    const e = await almacen.leer('entradas', id);
+    exigir(e, 'Esa carta ya no está en tu colección.');
+    cantidadValida(cantidad);
+    exigir(cantidad <= e.cantidad, `Solo tienes ${e.cantidad}.`);
+    exigir(Number.isFinite(precio) && precio >= 0, 'Escribe por cuánto la has vendido.');
+    const lista = await ventas();
+    lista.push({ id: lista.reduce((n, v) => Math.max(n, v.id), 0) + 1, fecha: new Date().toISOString(), cantidad, precio, entrada: { ...e, cantidad } });
+    await almacen.poner('meta', 'ventas', lista);
+    if (cantidad === e.cantidad) await almacen.borrar('entradas', id);
+    else await almacen.poner('entradas', id, { ...e, cantidad: e.cantidad - cantidad });
+    await anotarValor();
+    return { quedan: e.cantidad - cantidad };
+  });
+  const deshacerVenta = (id) => enOrden(async () => {
+    const lista = await ventas();
+    const venta = lista.find((v) => v.id === id);
+    exigir(venta, 'Esa venta ya no está.');
+    const entradas = await almacen.todos('entradas');
+    const gemela = entradas.find((e) => misma(e, venta.entrada));
+    const destino = gemela?.id ?? (entradas.some((e) => e.id === venta.entrada.id) ? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1 : venta.entrada.id);
+    await almacen.poner('entradas', destino, gemela ? { ...gemela, cantidad: Math.min(gemela.cantidad + venta.cantidad, 9999) } : { ...venta.entrada, id: destino });
+    await almacen.poner('meta', 'ventas', lista.filter((v) => v.id !== id));
+    await anotarValor();
+    return {};
+  });
+  const verVentas = async () => (await ventas()).map((v) => ({ ...v, entrada: traducida(v.entrada) }));
 
   // ---------- Aciertos del escáner ----------
   const pendientes = new Map();
@@ -500,7 +564,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco() }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco(), ventas: await ventas() }
     };
   }
 
@@ -519,7 +583,11 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
           && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))))
       && (copia.meta.busco === undefined || (Array.isArray(copia.meta.busco)
         && copia.meta.busco.every((b) => b && Number.isInteger(b.id) && [b.cartaId, b.idioma, b.nombre].every(texto)
-          && (b.imagen == null || (texto(b.imagen) && b.imagen.startsWith(IMAGENES))))));
+          && (b.imagen == null || (texto(b.imagen) && b.imagen.startsWith(IMAGENES))))))
+      && (copia.meta.ventas === undefined || (Array.isArray(copia.meta.ventas)
+        && copia.meta.ventas.every((v) => v && Number.isInteger(v.id) && Number.isInteger(v.cantidad) && Number.isFinite(v.precio)
+          && v.entrada && [v.entrada.cartaId, v.entrada.idioma, v.entrada.nombre].every(texto)
+          && (v.entrada.imagen == null || (texto(v.entrada.imagen) && v.entrada.imagen.startsWith(IMAGENES))))));
     if (!valida) {
       throw new ErrorCopia(copia?.formato === 1
         ? 'Esa copia es de la versión de PC: en el móvil importa el CSV.'
@@ -535,6 +603,6 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   return {
     colecciones, lista, ...busqueda, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
-    historialDe, busco: verBusco, apuntar, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
+    historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

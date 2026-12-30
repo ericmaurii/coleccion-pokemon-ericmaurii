@@ -112,7 +112,8 @@ async function verColeccion() {
   if (!cartas.length) {
     return [h('h1', {}, 'Mi colección'), h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera')),
-      avisoNube(), opciones.mercado && h('p', {}, h('a', { class: 'boton', href: '#/busco' }, '⭐ Busco'))];
+      avisoNube(), botonLaTengo(),
+      opciones.mercado && h('div', { class: 'botones' }, h('a', { class: 'boton', href: '#/busco' }, '⭐ Busco'), h('a', { class: 'boton', href: '#/ventas' }, '💶 Mis ventas'))];
   }
   copiasDe = contarCopias(cartas);
   const resumen = h('p', { class: 'suave' });
@@ -186,7 +187,7 @@ async function verColeccion() {
     h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen,
     avisoCambio() && h('p', { class: 'suave' }, avisoCambio()),
     avisoNube(), avisoCopia(cartas),
-    accesos, chips,
+    botonLaTengo(), accesos, chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
     panel, rejilla];
@@ -194,7 +195,8 @@ async function verColeccion() {
 
 const enlacesListas = (aPrecio, repetidas) => opciones.mercado && [
   h('a', { class: `boton${aPrecio ? ' principal' : ''}`, href: '#/busco' }, aPrecio ? `⭐ Busco (${aPrecio} a tu precio)` : '⭐ Busco'),
-  h('a', { class: 'boton', href: '#/vender' }, repetidas ? `🔁 Vender o cambiar (${repetidas})` : '🔁 Vender o cambiar')];
+  h('a', { class: 'boton', href: '#/vender' }, repetidas ? `🔁 Vender o cambiar (${repetidas})` : '🔁 Vender o cambiar'),
+  h('a', { class: 'boton', href: '#/ventas' }, '💶 Mis ventas')];
 
 // Si la copia automática está fallando, se dice aquí y no solo en Copias.
 function avisoNube() {
@@ -261,10 +263,21 @@ async function verAlbum(codigo) {
     coste.textContent = `Las ${faltan.length - sin} que faltan y tienen precio suman unos ${euros(suma)}.`
       + (sin ? ` ${sin} sin precio, no cuentan.` : '') + ' Precio orientativo de Cardmarket.';
   }) }, 'Calcular cuánto cuestan las que faltan');
+  const apuntar = opciones.mercado && h('button', { type: 'button', onclick: intentar(async () => {
+    apuntar.disabled = true;
+    try {
+      const r = await api('/api/busco/faltan', { method: 'POST', body: { idioma: album.idioma, ids: faltan.map((c) => c.id),
+        avance: (n, total) => { apuntar.textContent = `Apuntando ${n} de ${total}…`; } } });
+      avisar(r.fallos ? `Apuntadas ${r.apuntadas}; ${r.fallos} no se pudieron consultar.` : `Apuntadas ${r.apuntadas} en «Busco».`);
+      location.hash = '#/busco';
+    } finally {
+      apuntar.disabled = false;
+    }
+  }) }, `⭐ Apuntar en «Busco» las ${faltan.length} que faltan`);
   return [h('p', {}, h('a', { href: '#/albumes' }, '← Todas las colecciones')), h('h1', {}, album.nombre),
     h('p', {}, `Tienes ${album.cartas.length - faltan.length} de ${album.cartas.length}.`),
     barraProgreso(album.cartas.length - faltan.length, album.cartas.length),
-    faltan.length > 0 && h('p', {}, calcular), coste,
+    faltan.length > 0 && h('div', { class: 'botones' }, calcular, apuntar), coste,
     h('div', { class: 'rejilla' }, album.cartas.map((c) => h(mias.has(c.id) ? 'a' : 'div',
       { class: `carta${mias.has(c.id) ? '' : ' falta'}`, href: mias.has(c.id) ? `#/carta/${mias.get(c.id).id}` : null },
       imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
@@ -289,6 +302,17 @@ async function verCarta(id) {
   const notas = opciones.mercado && h('textarea', { rows: 2, maxlength: 300 }, c.notas || '');
   const soloUna = opciones.mercado && !c.gradeo && c.cantidad > 1 && h('input', { type: 'checkbox', checked: true });
   const ganancia = c.pagado != null && c.precio != null ? c.precio - c.pagado : null;
+  const vendidas = opciones.mercado && h('input', { type: 'number', min: 1, max: c.cantidad, inputmode: 'numeric', value: 1 });
+  const cobrado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', required: true });
+  const venta = opciones.mercado && h('details', { class: 'venta' }, h('summary', {}, '💶 La he vendido'),
+    h('form', { onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      const r = await api(`/api/coleccion/${c.id}/vender`, { method: 'POST', body: { cantidad: Number(vendidas.value), precio: Number(cobrado.value) } });
+      avisar('Venta apuntada.');
+      if (r.quedan) mostrar(); else location.hash = '#/ventas';
+    }) },
+      h('div', { class: 'campos' }, h('label', {}, 'Cuántas', vendidas), h('label', {}, 'Cobrado por cada una (€)', cobrado)),
+      h('button', { class: 'principal' }, 'Apuntar venta')));
   return [
     h('p', {}, h('a', { href: origen.startsWith('#/album/') ? origen : '#/' }, origen.startsWith('#/album/') ? '← Volver al álbum' : '← Volver a mi colección')),
     h('div', { class: 'ficha' },
@@ -339,7 +363,7 @@ async function verCarta(id) {
               await api(`/api/coleccion/${c.id}`, { method: 'DELETE' });
               avisar('Carta quitada.');
               location.hash = '#/';
-            }) }, 'Quitar de la colección')))))
+            }) }, 'Quitar de la colección'))), venta))
   ];
 }
 
@@ -551,21 +575,7 @@ async function verAnadir() {
     h('h1', {}, 'Añadir carta'),
     h('div', { class: 'botones' },
       hayCamara()
-        ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => escanearEnVivo({
-          h, api, avisar, euros, imagenDeCarta, idioma: busqueda.idioma, idiomas: opciones.idiomas, estados: opciones.estados,
-          aMano: (escaneo) => { escaneoPendiente = escaneo; },
-          completar, datosExtra, yaTengo,
-          // Abre la lista de japonesas encima de la cámara y espera a que se cierre.
-          japonesa: async (carta, escaneo, alGuardar) => {
-            avisarGuardada = alGuardar;
-            try {
-              await elegirJaponesa(carta, escaneo, true);
-              await new Promise((ok) => dialogo.addEventListener('close', ok, { once: true }));
-            } finally {
-              avisarGuardada = null;
-            }
-          }
-        })) }, '📷 Escanear')
+        ? h('button', { type: 'button', class: 'principal', onclick: intentar(() => abrirCamara()) }, '📷 Escanear')
         : boton('📷 Hacer foto', true, 'principal'),
       boton('Subir una foto', false)),
     await tablaAciertos().catch(() => ''),
@@ -578,6 +588,27 @@ async function verAnadir() {
     resultados
   ];
 }
+
+function abrirCamara(consulta = false) {
+  return escanearEnVivo({
+    h, api, avisar, euros, imagenDeCarta, idioma: busqueda.idioma, idiomas: opciones.idiomas, estados: opciones.estados, consulta,
+    aMano: (escaneo) => { escaneoPendiente = escaneo; location.hash = '#/anadir'; },
+    completar, datosExtra, yaTengo,
+    // Abre la lista de japonesas encima de la cámara y espera a que se cierre.
+    japonesa: async (carta, escaneo, alGuardar) => {
+      avisarGuardada = alGuardar;
+      try {
+        await elegirJaponesa(carta, escaneo, true);
+        await new Promise((ok) => dialogo.addEventListener('close', ok, { once: true }));
+      } finally {
+        avisarGuardada = null;
+      }
+    }
+  });
+}
+// En una tienda o una feria: mirar si ya la tienes y cuánto vale, sin guardar nada.
+const botonLaTengo = () => opciones.mercado && hayCamara()
+  && h('p', {}, h('button', { type: 'button', class: 'principal ancho-total', onclick: intentar(() => abrirCamara(true)) }, '🔎 ¿La tengo?'));
 
 // ---------- Escáner ----------
 let escaneoPendiente; // si no está entre las propuestas y la buscas a mano, cuenta como fallo
@@ -899,6 +930,7 @@ async function mostrar() {
     else if (seccion === 'precios') contenido = await verPrecios();
     else if (seccion === 'busco' && opciones.mercado) contenido = await listas.verBusco();
     else if (seccion === 'vender' && opciones.mercado) contenido = await listas.verVender();
+    else if (seccion === 'ventas' && opciones.mercado) contenido = await listas.verVentas();
     else if (seccion === 'copias') contenido = verCopias();
     else contenido = await verColeccion();
   } catch (error) {

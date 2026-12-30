@@ -90,6 +90,9 @@ Las colecciones, rarezas y tipos se muestran en español, también en cartas jap
 
 - **Busco:** cartas que quieres, con el precio máximo que pagarías; se marcan cuando bajan hasta él.
 - **Para vender o cambiar:** las copias repetidas, con su valor, para enviar la lista.
+- **¿La tengo?:** con la cámara, dice si la carta ya está en la colección y cuánto vale, sin guardar nada.
+- **Mis ventas:** al vender una carta sale de la colección y queda el importe; se puede deshacer.
+- **Completar colecciones:** desde el álbum se apuntan en «Busco» todas las que faltan.
 - **Qué ha cambiado** (en Precios): lo que más ha subido y bajado desde la consulta anterior.
 
 ## Mercado

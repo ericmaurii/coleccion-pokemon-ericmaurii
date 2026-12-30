@@ -18,7 +18,7 @@ function pareceCarta(esquinas, ancho, alto) {
   return proporcion > 0.63 && proporcion < 0.82 && area > ancho * alto * 0.08;
 }
 
-export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa, completar, datosExtra, yaTengo }) {
+export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idioma: elegido, idiomas, estados, aMano, japonesa, completar, datosExtra, yaTengo, consulta = false }) {
   const idioma = elegido === 'ja' ? 'es' : elegido; // las japonesas no se reconocen
   let flujo;
   try {
@@ -148,7 +148,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       pie.replaceChildren(h('p', {}, `${carta.nombre}…`));
       try {
         let destino = carta;
-        if (lengua === 'ja' && carta.idioma !== 'ja') {
+        if (lengua === 'ja' && carta.idioma !== 'ja' && !consulta) {
           const { exacta, total } = await api(`/api/japonesas?id=${encodeURIComponent(carta.id)}`);
           if (exacta) destino = { ...exacta, original: carta, nombreEs: carta.nombre };
           else if (total && abierto) { // hay varias: se elige en la lista
@@ -188,8 +188,28 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       pie.replaceChildren(
         botonRepetir(), h('p', {}, aviso || 'Toca la tuya:'), buscar, rejilla,
         h('div', { class: 'botones' },
-          h('button', { type: 'button', onclick: () => { aMano(r.escaneo); cerrar(); avisar('Búscala por nombre o número.'); } }, 'Añadir a mano'),
+          !consulta && h('button', { type: 'button', onclick: () => { aMano(r.escaneo); cerrar(); avisar('Búscala por nombre o número.'); } }, 'Añadir a mano'),
           h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar')));
+    }
+
+    // Lo que hay en tu colección y en «Busco» de la carta que tienes delante.
+    function respuesta(ficha) {
+      const caja = h('div', { class: 'producto' }, h('p', {}, 'Mirando tu colección…'));
+      Promise.all([api('/api/coleccion'), api('/api/busco')]).then(([mias, busco]) => {
+        const esta = mias.filter((c) => c.cartaId === ficha.id);
+        const copias = esta.reduce((n, c) => n + c.cantidad, 0);
+        const nombre = ficha.nombreEs || ficha.nombre;
+        const otrasMismoNombre = mias.filter((c) => c.cartaId !== ficha.id && (c.nombreEs || c.nombre) === nombre).reduce((n, c) => n + c.cantidad, 0);
+        const buscada = busco.find((b) => b.cartaId === ficha.id);
+        caja.classList.toggle('a-precio', !copias);
+        caja.replaceChildren(...[
+          h('p', { class: 'veredicto' }, copias ? `✓ Sí, la tienes: ${copias} ${copias === 1 ? 'copia' : 'copias'}` : '✗ No la tienes'),
+          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}`)),
+          otrasMismoNombre > 0 && h('span', { class: 'suave' }, `Tienes ${otrasMismoNombre} ${otrasMismoNombre === 1 ? 'carta' : 'cartas'} más de ${nombre}, de otras colecciones.`),
+          buscada && h('span', {}, buscada.maximo != null ? `⭐ La buscas: pagarías hasta ${euros(buscada.maximo)}.` : '⭐ La tienes en «Busco».')
+        ].filter(Boolean));
+      }).catch((error) => { caja.textContent = error.message; });
+      return caja;
     }
 
     function confirmar(ficha, carta) {
@@ -224,7 +244,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
       const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1, 'aria-label': 'Cantidad' });
       const precio = h('strong', {});
       const tengo = h('p', { class: 'ya-tienes', hidden: true });
-      api('/api/coleccion').then((c) => { tengo.textContent = yaTengo(c, ficha); tengo.hidden = !tengo.textContent; }).catch(() => {});
+      if (!consulta) api('/api/coleccion').then((c) => { tengo.textContent = yaTengo(c, ficha); tengo.hidden = !tengo.textContent; }).catch(() => {});
       const pintarPrecio = () => {
         const v = [...conocidas, ...resto].find((x) => x.clave === version.value);
         precio.textContent = v?.precio ? euros(v.precio.trend) : 'sin precio';
@@ -254,14 +274,15 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
           h('div', {}, h('h2', {}, ficha.nombre),
             h('div', { class: 'suave' }, `${ficha.coleccion} · ${ficha.numero}/${ficha.totalColeccion ?? '?'}`),
             precio)),
-        tengo,
+        consulta ? respuesta(ficha) : tengo,
         aviso,
-        ficha.idioma === 'ja' && !ficha.prestada && h('p', { class: 'suave' }, `Japonesa ${ficha.numero}/${ficha.totalColeccion ?? '?'}: compara el número de abajo. `,
+        !consulta && ficha.idioma === 'ja' && !ficha.prestada && h('p', { class: 'suave' }, `Japonesa ${ficha.numero}/${ficha.totalColeccion ?? '?'}: compara el número de abajo. `,
           h('button', { type: 'button', onclick: async () => { await japonesa(carta, r.escaneo, guardada); if (abierto) seguir('Pon la siguiente carta.'); } }, 'Otra japonesa')),
-        h('div', { class: 'campos' }, lengua, version, estado, cantidad),
-        h('div', { class: 'botones' }, guardar,
+        h('div', { class: 'campos' }, lengua, version, !consulta && estado, !consulta && cantidad),
+        h('div', { class: 'botones' },
+          consulta ? h('button', { type: 'button', class: 'principal', onclick: () => seguir('Pon la siguiente carta.') }, 'Siguiente carta') : guardar,
           h('button', { type: 'button', onclick: () => otras() }, 'No es esta'),
-          h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar'))
+          consulta ? botonCerrar() : h('button', { type: 'button', onclick: () => seguir('Pon la siguiente carta.') }, 'Saltar'))
       ].filter(Boolean));
     }
     if (dudosa) otras('No estoy segura. Toca la tuya o escribe su nombre:');

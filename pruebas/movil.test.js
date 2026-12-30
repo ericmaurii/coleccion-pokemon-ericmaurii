@@ -73,3 +73,26 @@ test('idioma de la carta por el texto leído', async () => {
   assert.equal(detectarIdioma('Fraqueza Resistência Recuo'), 'pt');
   assert.equal(detectarIdioma('x2 -30 120'), null);
 });
+
+test('móvil: vender saca la carta, apunta el importe y se puede deshacer', async () => {
+  const n = nuevo();
+  const { id } = await n.anadir({ ...alta, pagado: 1 });
+  await assert.rejects(n.vender(id, { cantidad: 3, precio: 5 }));
+  assert.equal((await n.vender(id, { cantidad: 2, precio: 5 })).quedan, 0);
+  assert.equal((await n.listar()).length, 0);
+  const [venta] = await n.ventas();
+  assert.deepEqual([venta.cantidad, venta.precio, venta.entrada.pagado], [2, 5, 1]);
+  const copia = await n.copiaCompleta();
+  assert.equal(copia.meta.ventas.length, 1);
+  await nuevo().restaurar(copia);
+  await n.deshacerVenta(venta.id);
+  assert.equal((await n.listar())[0].cantidad, 2);
+  assert.equal((await n.ventas()).length, 0);
+});
+
+test('móvil: apuntar las que faltan no duplica', async () => {
+  const n = nuevo();
+  assert.equal((await n.apuntarFaltan({ idioma: 'es', ids: ['sv03.5-025', 'no-existe'] })).apuntadas, 1);
+  assert.equal((await n.apuntarFaltan({ idioma: 'es', ids: ['sv03.5-025'] })).apuntadas, 0);
+  assert.equal((await n.busco()).length, 1);
+});
