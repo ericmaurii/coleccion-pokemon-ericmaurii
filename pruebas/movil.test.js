@@ -112,3 +112,35 @@ test('móvil: restaurar la copia equivocada se puede deshacer', async () => {
   await n.deshacerRestauracion();
   assert.equal((await n.listar())[0].cantidad, 7);
 });
+
+test('móvil: el sitio separa copias y viaja en el CSV', async () => {
+  const n = nuevo();
+  await n.anadir({ ...alta, cantidad: 1, lugar: 'Carpeta azul' });
+  await n.anadir({ ...alta, cantidad: 2, lugar: 'Caja' });
+  await n.anadir({ ...alta, cantidad: 1 });
+  const porSitio = async (x) => (await x.listar()).map((c) => [c.lugar, c.cantidad]).sort();
+  assert.deepEqual(await porSitio(n), [['Caja', 2], ['Carpeta azul', 2]]);
+  const otro = nuevo();
+  await otro.anadir({ ...alta, cantidad: 5, lugar: 'Caja' });
+  await otro.importarCsv(await n.csv());
+  assert.deepEqual(await porSitio(otro), [['Caja', 2], ['Carpeta azul', 2]]);
+});
+
+test('móvil: el producto cerrado cuenta en el valor, va en la copia y «sin precio» no suma', async () => {
+  let precio = 100;
+  const n = crearNucleo({ almacen: almacenDePrueba(), pedir: async (ruta) => respuestas[ruta] ?? null,
+    cajas: async () => ({ fecha: '2026-03-01T00:00:00Z', productos: [[7, 'Caja 151', 'Caja de sobres', precio, 90], [8, 'Lata', 'Lata', null, 5]] }) });
+  await n.anadirSellado({ producto: 7, cantidad: 2, pagado: 80, lugar: 'Armario' });
+  await n.anadirSellado({ producto: 7, cantidad: 1, pagado: 80, lugar: 'Armario' });
+  await n.anadirSellado({ producto: 8, cantidad: 1, pagado: null });
+  const hoyValor = async () => (await n.resumenPrecios()).historial.at(-1);
+  assert.deepEqual(await hoyValor().then((v) => [v.total, v.conPrecio, v.sinPrecio]), [300, 3, 1]);
+  precio = 120;
+  await n.actualizarSellado();
+  assert.equal((await hoyValor()).total, 360);
+  const copia = await n.copiaCompleta();
+  const otro = nuevo();
+  await otro.restaurar(copia);
+  assert.equal((await otro.sellado()).length, 2);
+  await assert.rejects(n.anadirSellado({ producto: 99, cantidad: 1 }));
+});

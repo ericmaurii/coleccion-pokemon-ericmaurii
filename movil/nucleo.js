@@ -13,7 +13,7 @@ export class ErrorDatos extends Error {}
 const exigir = (condicion, mensaje) => { if (!condicion) throw new ErrorDatos(mensaje); };
 const cantidadValida = (n) => { exigir(Number.isInteger(n) && n >= 1 && n <= 9999, 'La cantidad debe estar entre 1 y 9999.'); return n; };
 
-export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undefined }) {
+export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undefined, cajas = async () => null }) {
   // Los cambios se hacen de uno en uno para que dos toques seguidos no se pisen.
   let cola = Promise.resolve();
   const enOrden = (funcion) => {
@@ -112,7 +112,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   };
 
   async function anotarValor() {
-    const cartas = await listar();
+    const cartas = [...await listar(), ...await sellado()];
     const valor = await meta('valor', {});
     valor[hoy()] = {
       total: redondear(cartas.reduce((n, c) => n + c.cantidad * (c.precio ?? 0), 0)),
@@ -196,6 +196,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       tarea = recorrer(todas)
         .then(() => actualizarGradeadas(todas))
         .then(() => actualizarBusco(todas))
+        .then(() => actualizarSellado())
         .catch((error) => console.error('No se pudieron actualizar los precios:', error))
         .finally(() => { estadoPrecios.enCurso = false; tarea = null; });
     }
@@ -222,13 +223,17 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
 
   // ---------- Colección ----------
   const claveGradeo = (g) => (g ? `${g.empresa}|${g.nota}|${g.certificado}` : '');
-  const misma = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado && claveGradeo(a.gradeo) === claveGradeo(b.gradeo);
+  const igual = (a, b) => clavePrecio(a) === clavePrecio(b) && a.estado === b.estado && claveGradeo(a.gradeo) === claveGradeo(b.gradeo);
+  // Dos copias guardadas en sitios distintos no se juntan: se perdería dónde está cada una.
+  const misma = (a, b) => igual(a, b) && (a.lugar || '') === (b.lugar || '');
+  const sitio = (v) => String(v ?? '').trim().slice(0, 60);
 
   // Lo que apunta el usuario sobre su carta. «undefined» significa que no se toca.
   const EMPRESAS = ['PSA', 'BGS', 'CGC', 'SGC', 'TAG', 'ACE', 'Otra'];
   const dinero = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
-  function limpiarExtras({ gradeo, pagado, notas }) {
+  function limpiarExtras({ gradeo, pagado, notas, lugar }) {
     const extras = {};
+    if (lugar !== undefined) extras.lugar = sitio(lugar);
     if (pagado !== undefined) extras.pagado = dinero(pagado);
     if (notas !== undefined) extras.notas = String(notas ?? '').slice(0, 300);
     if (gradeo !== undefined) {
@@ -254,19 +259,20 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return { ficha: laFicha, version };
   }
 
-  async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta, extras = {} } = {}) {
+  async function guardarEntrada(ficha, version, estado, cantidad, { fijar = false, fechaAlta, extras = {}, exacta = false } = {}) {
     const entradas = await almacen.todos('entradas');
     const nueva = {
       cartaId: ficha.id, idioma: ficha.idioma, nombre: ficha.nombre, nombreEs: ficha.nombreEs || '', numero: String(ficha.numero),
       coleccionId: ficha.coleccionId, coleccion: ficha.coleccion, coleccionFecha: ficha.coleccionFecha,
       rareza: ficha.rareza, categoria: ficha.categoria, tipos: ficha.tipos,
       imagen: ficha.imagen, imagenIdioma: ficha.imagenIdioma,
-      tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, estado, gradeo: extras.gradeo ?? null
+      tipo: version.tipo, primeraEdicion: version.primeraEdicion, extra: version.extra, estado, gradeo: extras.gradeo ?? null, lugar: extras.lugar || ''
     };
-    const previa = entradas.find((e) => misma(e, nueva));
+    // Sin decir dónde se guarda, una copia nueva se suma a las que ya hubiera.
+    const previa = entradas.find((e) => misma(e, nueva)) || (nueva.lugar || exacta ? undefined : entradas.find((e) => igual(e, nueva)));
     const id = previa?.id ?? entradas.reduce((n, e) => Math.max(n, e.id), 0) + 1;
     await almacen.poner('entradas', id, {
-      ...nueva, id, nombreEs: nueva.nombreEs || previa?.nombreEs || '',
+      ...nueva, id, nombreEs: nueva.nombreEs || previa?.nombreEs || '', lugar: nueva.lugar || previa?.lugar || '',
       pagado: extras.pagado ?? previa?.pagado ?? null, notas: extras.notas || previa?.notas || '',
       imagen: nueva.imagen || previa?.imagen || null, imagenIdioma: nueva.imagen ? nueva.imagenIdioma : previa?.imagenIdioma || null,
       cantidad: fijar || !previa ? cantidad : Math.min(previa.cantidad + cantidad, 9999),
@@ -277,8 +283,8 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return id;
   }
 
-  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs, repuesto, gradeo, pagado, notas }) {
-    const extras = limpiarExtras({ gradeo, pagado, notas });
+  async function anadir({ idioma, cartaId, version, estado, cantidad, escaneo, nombreEs, repuesto, gradeo, pagado, notas, lugar }) {
+    const extras = limpiarExtras({ gradeo, pagado, notas, lugar });
     exigir(Object.hasOwn(IDIOMAS, idioma) && CODIGOS.includes(estado), 'Datos no válidos.');
     cantidadValida(cantidad);
     const { ficha, version: elegida } = await fichaYVersion(idioma, cartaId, (v) => v.clave === version);
@@ -309,10 +315,10 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     }
   }
 
-  const guardarCambios = (id, { estado, cantidad, idioma, gradeo, pagado, notas, soloUna }) => enOrden(async () => {
+  const guardarCambios = (id, { estado, cantidad, idioma, gradeo, pagado, notas, lugar, soloUna }) => enOrden(async () => {
     exigir(CODIGOS.includes(estado), 'Estado no válido.');
     cantidadValida(cantidad);
-    const extras = limpiarExtras({ gradeo, pagado, notas });
+    const extras = limpiarExtras({ gradeo, pagado, notas, lugar });
     let previo = await almacen.leer('entradas', id);
     exigir(previo, 'Esa carta ya no está en tu colección.');
     // Gradear una sola de varias copias: se aparta en una entrada propia y el resto se queda igual.
@@ -335,7 +341,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       await almacen.borrar('entradas', id);
       const imagen = laFicha.imagen ? {} : { imagen: actual.imagen, imagenIdioma: actual.imagenIdioma };
       const nueva = await guardarEntrada({ ...laFicha, ...imagen, nombreEs }, version, estado, cantidad,
-        { fechaAlta: actual.fechaAlta, extras: { gradeo: actual.gradeo, pagado: actual.pagado, notas: actual.notas } });
+        { fechaAlta: actual.fechaAlta, extras: { gradeo: actual.gradeo, pagado: actual.pagado, notas: actual.notas, lugar: actual.lugar } });
       return ver(nueva);
     }
     const gemela = (await almacen.todos('entradas')).find((e) => e.id !== id && misma(e, { ...actual, estado }));
@@ -483,6 +489,54 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   });
   const verVentas = async () => (await ventas()).map((v) => ({ ...v, entrada: traducida(v.entrada) }));
 
+  // ---------- Producto cerrado (cajas, sobres…) ----------
+  const sellado = () => meta('sellado', []);
+  async function anadirSellado({ producto, cantidad, pagado, lugar }) {
+    const catalogo = await cajas();
+    const fila = catalogo?.productos.find(([id]) => id === producto);
+    exigir(fila, 'No se han podido cargar los datos de ese producto. Prueba con conexión.');
+    const [, nombre, tipo, tendencia] = fila;
+    cantidadValida(cantidad);
+    return enOrden(async () => {
+      const lista = await sellado();
+      const nuevo = {
+        producto, nombre, tipo, cantidad, pagado: dinero(pagado), lugar: sitio(lugar),
+        precio: tendencia ?? null, precioDia: catalogo.fecha?.slice(0, 10) ?? null, fechaAlta: new Date().toISOString()
+      };
+      // Lo mismo, pagado igual y guardado en el mismo sitio, se suma.
+      const previo = lista.find((s) => s.producto === producto && s.pagado === nuevo.pagado && s.lugar === nuevo.lugar);
+      if (previo) previo.cantidad = Math.min(previo.cantidad + cantidad, 9999);
+      else lista.push({ ...nuevo, id: lista.reduce((n, s) => Math.max(n, s.id), 0) + 1 });
+      await almacen.poner('meta', 'sellado', lista);
+      await anotarValor();
+      return {};
+    });
+  }
+  const cambiarSellado = (id, { cantidad, pagado, lugar }) => enOrden(async () => {
+    cantidadValida(cantidad);
+    await almacen.poner('meta', 'sellado', (await sellado()).map((s) => (s.id === id ? { ...s, cantidad, pagado: dinero(pagado), lugar: sitio(lugar) } : s)));
+    await anotarValor();
+    return {};
+  });
+  const borrarSellado = (id) => enOrden(async () => {
+    await almacen.poner('meta', 'sellado', (await sellado()).filter((s) => s.id !== id));
+    await anotarValor();
+    return {};
+  });
+  async function actualizarSellado() {
+    if (!(await sellado()).length) return;
+    const catalogo = await cajas();
+    if (!catalogo) return;
+    const precios = new Map(catalogo.productos.map((p) => [p[0], p[3] ?? null]));
+    const dia = catalogo.fecha?.slice(0, 10) ?? null;
+    await enOrden(async () => {
+      const lista = await sellado();
+      if (lista.every((s) => !precios.has(s.producto) || (s.precio === precios.get(s.producto) && s.precioDia === dia))) return;
+      await almacen.poner('meta', 'sellado', lista.map((s) => (precios.has(s.producto) ? { ...s, precio: precios.get(s.producto), precioDia: dia } : s)));
+      await anotarValor();
+    });
+  }
+
   // ---------- Aciertos del escáner ----------
   const pendientes = new Map();
   let ultimoEscaneo = 0;
@@ -532,10 +586,10 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
         const fechaAlta = Number.isNaN(Date.parse(f.fecha_alta)) ? undefined : new Date(f.fecha_alta).toISOString();
         const numero = (v) => (v ? Number(String(v).replace(',', '.')) : null);
         const extras = limpiarExtras({
-          pagado: numero(f.pagado_eur), notas: f.notas || '',
+          pagado: numero(f.pagado_eur), notas: f.notas || '', lugar: f.lugar || '',
           gradeo: f.empresa ? { empresa: f.empresa, nota: numero(f.nota), certificado: f.certificado, valor: numero(f.valor_gradeada_eur) } : null
         });
-        await enOrden(() => guardarEntrada(ficha, version, f.estado, cantidad, { fijar: true, fechaAlta, extras }));
+        await enOrden(() => guardarEntrada(ficha, version, f.estado, cantidad, { fijar: true, fechaAlta, extras, exacta: 'lugar' in f }));
         importadas++;
       } catch (error) {
         errores.push(`Línea ${i + 2}: ${error.message}`);
@@ -568,7 +622,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     return {
       app: 'coleccion-pokemon', formato: 2, fecha: new Date().toISOString(),
       entradas: await almacen.todos('entradas'), precios,
-      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco(), ventas: await ventas() }
+      meta: { dias: await meta('dias', 7), ultima: await meta('ultima', null), valor: await meta('valor', {}), escaneos: await meta('escaneos', []), gradeadas: await gradeadas(), vistos: await vistos(), busco: await busco(), ventas: await ventas(), sellado: await sellado() }
     };
   }
 
@@ -580,11 +634,14 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
         && [e.cartaId, e.idioma, e.nombre, e.numero, e.coleccion, e.tipo, e.extra, e.fechaAlta].every(texto)
         && CODIGOS.includes(e.estado) && Array.isArray(e.tipos)
         && (e.imagen == null || (texto(e.imagen) && e.imagen.startsWith(IMAGENES)))
+        && (e.lugar === undefined || texto(e.lugar))
         && (e.gradeo == null || (EMPRESAS.includes(e.gradeo.empresa) && Number.isFinite(e.gradeo.nota))))
       && Object.values(copia.precios).every((p) => p && p.dias && typeof p.dias === 'object')
       && (copia.meta.gradeadas === undefined || (Array.isArray(copia.meta.gradeadas)
         && copia.meta.gradeadas.every((g) => g && Number.isInteger(g.id) && g.carta && typeof g.carta.nombre === 'string'
           && (g.carta.imagen == null || String(g.carta.imagen).startsWith(IMAGENES)))))
+      && (copia.meta.sellado === undefined || (Array.isArray(copia.meta.sellado)
+        && copia.meta.sellado.every((s) => s && [s.id, s.producto, s.cantidad].every(Number.isInteger) && s.cantidad > 0 && texto(s.nombre))))
       && (copia.meta.busco === undefined || (Array.isArray(copia.meta.busco)
         && copia.meta.busco.every((b) => b && Number.isInteger(b.id) && [b.cartaId, b.idioma, b.nombre].every(texto)
           && (b.imagen == null || (texto(b.imagen) && b.imagen.startsWith(IMAGENES))))))
@@ -599,7 +656,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
     }
     // Lo que había se aparta antes, por si la copia elegida no era la buena.
     const antes = await copiaCompleta();
-    const hayAlgo = antes.entradas.length > 0;
+    const hayAlgo = antes.entradas.length > 0 || antes.meta.sellado.length > 0;
     await almacen.sustituir({
       entradas: copia.entradas.map((e) => [e.id, e]),
       precios: Object.entries(copia.precios),
@@ -616,7 +673,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
   }
 
   return {
-    hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
+    sellado, anadirSellado, cambiarSellado, borrarSellado, actualizarSellado, hayAnterior, deshacerRestauracion, colecciones, lista, ...busqueda, album, ficha, completarNombres, listar, ver, anadir, cambiar, borrar, actualizar, resumenPrecios, cambiarDias,
     historialDe, busco: verBusco, apuntar, apuntarFaltan, vender, deshacerVenta, ventas: verVentas, cambiarBusco, borrarBusco, actualizarBusco, cambios, gradeadas, borrarGradeada, actualizarGradeadas, vistos, anotarVisto, apuntarPropuesta, confirmarEscaneo, aciertos, csv, importarCsv, copiaCompleta, restaurar
   };
 }

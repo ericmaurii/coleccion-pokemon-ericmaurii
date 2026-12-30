@@ -105,6 +105,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
               pintar();
               pintarComparador();
             } }, comparadas.has(p.id) ? 'En la comparativa' : 'Comparar'),
+            h('button', { type: 'button', onclick: () => loTengo(p) }, 'Lo tengo'),
             enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${p.id}`, 'Ver ofertas')))));
     }
     texto.addEventListener('input', pintar);
@@ -115,6 +116,30 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     return [h('h1', {}, 'Mercado'), pestanas('cajas'),
       h('p', { class: 'suave' }, `Precios de Cardmarket del ${fechaCorta(cajas.fecha.slice(0, 10))}. ${avisoCambio()} Son orientativos: no distinguen el idioma ni incluyen el envío, y «desde» puede ser una oferta en mal estado o en otro idioma.`),
       comparador, texto, h('div', { class: 'campos' }, tipo, orden), lista];
+  }
+
+  // Apunta en la colección una caja o un sobre que tienes.
+  async function loTengo(p) {
+    const usados = [...new Set([...await api('/api/sellado'), ...await api('/api/coleccion')].map((c) => c.lugar).filter(Boolean))];
+    const cantidad = h('input', { type: 'number', min: 1, max: 9999, inputmode: 'numeric', value: 1 });
+    const pagado = h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal' });
+    const lugar = h('input', { list: 'lugares', maxlength: 60, placeholder: 'p. ej. Armario', autocomplete: 'off' });
+    dialogo.replaceChildren(h('form', { onsubmit: intentar(async (ev) => {
+      ev.preventDefault();
+      await api('/api/sellado', { method: 'POST', body: {
+        producto: p.id, cantidad: Number(cantidad.value), pagado: pagado.value === '' ? null : Number(pagado.value), lugar: lugar.value
+      } });
+      dialogo.close();
+      avisar('Apuntado en «Cerrado».');
+    }) },
+      h('h1', {}, p.nombre),
+      h('p', { class: 'suave' }, `${p.tipo} · ${p.tendencia == null ? 'sin precio de tendencia: no sumará al valor' : `tendencia ${euros(p.tendencia)}`}`),
+      h('label', {}, 'Cuántos tienes', cantidad),
+      h('label', {}, 'Lo que pagaste por cada uno (€, opcional)', pagado),
+      h('label', {}, 'Dónde lo guardas (opcional)', lugar, h('datalist', { id: 'lugares' }, usados.map((v) => h('option', { value: v })))),
+      h('div', { class: 'botones' }, h('button', { class: 'principal' }, 'Guardar'),
+        h('button', { type: 'button', onclick: () => dialogo.close() }, 'Cancelar'))));
+    dialogo.showModal();
   }
 
   // ---------- Gradeadas ----------

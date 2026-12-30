@@ -28,11 +28,17 @@ async function buscarGradeada(cartaId, empresa, nota) {
   const fila = (await ventasDe(cartaId)).find((f) => f.empresa === empresa && f.nota === nota);
   return fila ? deDolares(fila.precio) : null;
 }
-const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir, buscarGradeada });
+// Precios de cajas y sobres que se publican con la app (quedan guardados para usarlos sin conexión).
+const cajas = () => fetch('mercado/cajas.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const nucleo = crearNucleo({ almacen: abrirAlmacen(), pedir, buscarGradeada, cajas });
 const escaner = crearEscaner(nucleo);
 
 const RUTAS = [
   ['GET', /^\/api\/opciones$/, () => ({ idiomas: IDIOMAS, estados: ESTADOS, cambiarIdioma: true, prepararEscaner: true, mercado: true })],
+  ['GET', /^\/api\/sellado$/, () => nucleo.sellado()],
+  ['POST', /^\/api\/sellado$/, ({ body }) => nucleo.anadirSellado(body)],
+  ['PUT', /^\/api\/sellado\/(\d+)$/, ({ p, body }) => nucleo.cambiarSellado(Number(p[0]), body)],
+  ['DELETE', /^\/api\/sellado\/(\d+)$/, ({ p }) => nucleo.borrarSellado(Number(p[0]))],
   ['GET', /^\/api\/busco$/, () => nucleo.busco()],
   ['POST', /^\/api\/busco$/, ({ body }) => nucleo.apuntar(body)],
   ['PUT', /^\/api\/busco\/(\d+)$/, ({ p, body }) => nucleo.cambiarBusco(Number(p[0]), body)],

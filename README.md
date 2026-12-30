@@ -90,6 +90,13 @@ En la ficha se pasa de carta en carta (botones o deslizando) siguiendo la lista,
 
 Al escanear, la pantalla no se apaga y hay botón de linterna si el móvil lo permite. Una restauración se puede deshacer desde **Copias**.
 
+## Producto cerrado, sitio y carpeta
+
+- **Cerrado:** en Mercado → Cajas, «Lo tengo» apunta una caja o un sobre; su precio de tendencia suma al valor de la colección.
+- **Dónde está:** cada carta puede llevar su sitio (carpeta, caja…), con filtro y buscador.
+- **Carpeta:** en un álbum, «Ver como carpeta» enseña páginas de 4, 9 o 12 huecos.
+- **Busco:** «Enviar la lista» comparte las que te faltan, sin precios.
+
 ## Sin cobertura
 
 Una vez abierta la app con conexión, sin ella se puede ver la colección con las imágenes ya vistas y usar «¿La tengo?» (si el escáner se usó antes con conexión). No hay precios nuevos ni se pueden añadir cartas.

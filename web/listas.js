@@ -5,6 +5,15 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
   const volver = () => h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección'));
   const detalle = (c) => `${c.coleccion} · ${c.numero} · ${idiomas()[c.idioma]} · ${c.version}`;
 
+  async function compartir(text) {
+    if (navigator.share) return navigator.share({ text }).catch((e) => { if (e.name !== 'AbortError') throw new Error('No se pudo compartir.'); });
+    await navigator.clipboard.writeText(text);
+    avisar('Lista copiada: pégala donde quieras.');
+  }
+  // Sin precios ni lo que pagarías: es para que te ayuden a encontrarlas.
+  const textoBusco = (filas) => ['Cartas Pokémon que busco:', '',
+    ...filas.map((b) => `• ${titulo(b)} — ${b.coleccion} ${b.numero} · ${idiomas()[b.idioma]} · ${b.version}`)].join('\n');
+
   let filtro = ''; // colección que se está mirando
   async function verBusco() {
     const lista = await api('/api/busco');
@@ -30,6 +39,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
       h('p', {}, h('a', { class: 'boton principal', href: '#/anadir' }, 'Buscar una carta para apuntar')),
       !lista.length && h('p', { class: 'suave' }, 'Aún no hay ninguna. Busca una carta en «Añadir» y toca «Apuntar en Busco».'),
       colecciones.length > 1 && h('p', {}, elegir),
+      faltan.length > 0 && h('p', {}, h('button', { type: 'button', onclick: intentar(() => compartir(textoBusco(faltan))) }, 'Enviar la lista')),
       faltan.length > 0 && h('p', { class: 'veredicto' }, `Conseguir ${faltan.length === 1 ? 'la que falta' : `las ${faltan.length} que faltan`}: unos ${euros(sin === faltan.length ? null : total)}${sin && sin < faltan.length ? ` (${sin} sin precio, no cuentan)` : ''}.`),
       (conseguidas > 0 || (filtro && visibles.length > 1)) && h('div', { class: 'botones' },
         conseguidas > 0 && h('button', { type: 'button', onclick: intentar(() => quitar(visibles.filter((b) => !faltan.includes(b)))) }, `Quitar las que ya tengo (${conseguidas})`),
@@ -76,12 +86,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     return [...cabecera,
       h('div', { class: 'marcador' }, h('span', {}, 'Valor de lo que te sobra'), h('strong', {}, euros(total)), h('span', {}, `${copias} ${copias === 1 ? 'carta' : 'cartas'}`)),
       h('p', { class: 'suave' }, [sin && `${sin} sin precio, no suman.`, avisoPrecio()].filter(Boolean).join(' ')),
-      h('p', {}, h('button', { type: 'button', class: 'principal', onclick: intentar(async () => {
-        const text = textoLista(filas, total, sin);
-        if (navigator.share) return navigator.share({ text }).catch((e) => { if (e.name !== 'AbortError') throw new Error('No se pudo compartir.'); });
-        await navigator.clipboard.writeText(text);
-        avisar('Lista copiada: pégala donde quieras.');
-      }) }, 'Enviar la lista')),
+      h('p', {}, h('button', { type: 'button', class: 'principal', onclick: intentar(() => compartir(textoLista(filas, total, sin))) }, 'Enviar la lista')),
       h('ol', { class: 'valiosas' }, filas.map((c) => h('li', {}, h('a', { href: `#/carta/${c.id}` },
         h('span', {}, `${c.sobran}× ${titulo(c)} · ${c.idioma.toUpperCase()} · ${c.numero} · ${c.estado}`), h('b', {}, euros(c.precio))))))];
   }
@@ -107,6 +112,43 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
         }) }, 'Deshacer venta')))];
   }
 
+  // Cajas, sobres y demás producto sin abrir que tienes.
+  async function verCerrado() {
+    const lista = await api('/api/sellado');
+    const suma = (filas, campo) => filas.reduce((n, s) => n + s.cantidad * s[campo], 0);
+    const conPrecio = lista.filter((s) => s.precio != null);
+    const comprados = conPrecio.filter((s) => s.pagado != null);
+    const unidades = lista.reduce((n, s) => n + s.cantidad, 0);
+    return [volver(), h('h1', {}, '📦 Producto cerrado'),
+      h('p', { class: 'suave' }, `Cajas, sobres y latas sin abrir. Precio orientativo de Cardmarket («tendencia»); no distingue el idioma.`),
+      lista.length > 0 && h('div', { class: 'marcador' }, h('span', {}, 'Valor de lo cerrado'),
+        h('strong', {}, euros(conPrecio.length ? suma(conPrecio, 'precio') : null)), h('span', {}, `${unidades} ${unidades === 1 ? 'producto' : 'productos'}`)),
+      comprados.length > 0 && h('p', { class: 'veredicto' }, `Pagaste ${euros(suma(comprados, 'pagado'))} y valen ${euros(suma(comprados, 'precio'))}.`),
+      h('p', {}, h('a', { class: 'boton principal', href: '#/mercado/cajas' }, 'Añadir desde Mercado')),
+      !lista.length && h('p', { class: 'suave' }, 'Aún no hay nada. En Mercado → Cajas, busca el producto y toca «Lo tengo».'),
+      ...lista.map((s) => {
+        const numero = (valor, atributos) => h('input', { type: 'number', inputmode: 'decimal', value: valor ?? '', onchange: () => guardar(), ...atributos });
+        const cantidad = numero(s.cantidad, { min: 1, max: 9999, step: 1 });
+        const pagado = numero(s.pagado, { min: 0, step: 0.01 });
+        const lugar = h('input', { maxlength: 60, value: s.lugar, onchange: () => guardar() });
+        const guardar = intentar(async () => {
+          await api(`/api/sellado/${s.id}`, { method: 'PUT', body: { cantidad: Number(cantidad.value), pagado: pagado.value === '' ? null : Number(pagado.value), lugar: lugar.value } });
+          await mostrar();
+        });
+        return h('div', { class: 'producto' }, h('strong', {}, s.nombre),
+          h('span', {}, `${s.tipo} · `, h('b', {}, euros(s.precio)), s.precio != null && s.precioDia ? ` cada uno, del ${fechaCorta(s.precioDia)}` : ''),
+          h('div', { class: 'campos' }, h('label', {}, 'Cuántos', cantidad), h('label', {}, 'Pagado cada uno (€)', pagado)),
+          h('label', {}, 'Dónde está', lugar),
+          h('div', { class: 'botones' },
+            h('a', { class: 'boton', href: `https://www.cardmarket.com/es/Pokemon/Products?idProduct=${s.producto}`, target: '_blank', rel: 'noopener noreferrer' }, 'Ver ofertas'),
+            h('button', { type: 'button', onclick: intentar(async () => {
+              if (!confirm(`¿Quitar "${s.nombre}"?`)) return;
+              await api(`/api/sellado/${s.id}`, { method: 'DELETE' });
+              await mostrar();
+            }) }, 'Quitar')));
+      })];
+  }
+
   // Lo que más ha subido y bajado desde la consulta anterior de precios.
   async function queHaCambiado() {
     const cambios = await api('/api/cambios');
@@ -120,5 +162,5 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
         bloque('Han bajado', cambios.filter((c) => c.diferencia < 0).sort((a, b) => a.diferencia - b.diferencia))].flat().filter(Boolean)];
   }
 
-  return { verBusco, verVender, verVentas, queHaCambiado };
+  return { verBusco, verVender, verVentas, verCerrado, queHaCambiado };
 }

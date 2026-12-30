@@ -1,5 +1,5 @@
 export class ErrorCopia extends Error {}
-const CABECERA = ['id_carta', 'idioma', 'nombre', 'coleccion', 'numero', 'tipo', 'primera_edicion', 'detalle', 'estado', 'cantidad', 'fecha_alta', 'precio_eur', 'fecha_precio', 'empresa', 'nota', 'certificado', 'valor_gradeada_eur', 'pagado_eur', 'notas'];
+const CABECERA = ['id_carta', 'idioma', 'nombre', 'coleccion', 'numero', 'tipo', 'primera_edicion', 'detalle', 'estado', 'cantidad', 'fecha_alta', 'precio_eur', 'fecha_precio', 'empresa', 'nota', 'certificado', 'valor_gradeada_eur', 'pagado_eur', 'notas', 'lugar'];
 
 // Excel en español separa con punto y coma. Se neutralizan las celdas que parezcan fórmulas.
 const celda = (v) => {
@@ -13,7 +13,7 @@ export function escribirCsv(cartas) {
     c.primeraEdicion ? 'si' : 'no', c.extra, c.estado, c.cantidad, c.fechaAlta,
     c.precio == null ? 'sin precio' : String(c.precio).replace('.', ','), c.precioFecha,
     c.gradeo?.empresa, c.gradeo ? String(c.gradeo.nota).replace('.', ',') : '', c.gradeo?.certificado,
-    c.gradeo?.valor == null ? '' : String(c.gradeo.valor).replace('.', ','), c.pagado == null ? '' : String(c.pagado).replace('.', ','), c.notas]);
+    c.gradeo?.valor == null ? '' : String(c.gradeo.valor).replace('.', ','), c.pagado == null ? '' : String(c.pagado).replace('.', ','), c.notas, c.lugar]);
   return `\ufeff${[CABECERA, ...filas].map((f) => f.map(celda).join(';')).join('\r\n')}\r\n`;
 }
 

@@ -230,7 +230,7 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
         caja.classList.toggle('a-precio', !copias);
         caja.replaceChildren(...[
           h('p', { class: 'veredicto' }, copias ? `✓ Sí, la tienes: ${copias} ${copias === 1 ? 'copia' : 'copias'}` : '✗ No la tienes'),
-          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}${c.precio == null ? '' : ` · ${euros(c.precio)}`}`)),
+          ...esta.map((c) => h('span', { class: 'suave' }, `${c.cantidad}× ${idiomas[c.idioma]} · ${c.version} · ${c.estado}${c.gradeo ? ` · ${c.gradeo.empresa} ${c.gradeo.nota}` : ''}${c.precio == null ? '' : ` · ${euros(c.precio)}`}${c.lugar ? ` · 📍 ${c.lugar}` : ''}`)),
           otrasMismoNombre > 0 && h('span', { class: 'suave' }, `Tienes ${otrasMismoNombre} ${otrasMismoNombre === 1 ? 'carta' : 'cartas'} más de ${nombre}, de otras colecciones.`),
           buscada && h('span', {}, buscada.maximo != null ? `⭐ La buscas: pagarías hasta ${euros(buscada.maximo)}.` : '⭐ La tienes en «Busco».')
         ].filter(Boolean));

@@ -46,6 +46,12 @@ function prepararMoneda() {
     s.addEventListener('change', () => { ponerMoneda(s.value); mostrar(); });
   }));
 }
+// Dónde se guarda, proponiendo los sitios que ya se han usado.
+function campoLugar(valor, cosas) {
+  const usados = [...new Set(cosas.map((c) => c.lugar).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const entrada = h('input', { list: 'lugares', maxlength: 60, value: valor || '', placeholder: 'p. ej. Carpeta azul, pág. 3', autocomplete: 'off' });
+  return { entrada, nodo: h('label', {}, 'Dónde la guardas', entrada, h('datalist', { id: 'lugares' }, usados.map((v) => h('option', { value: v })))) };
+}
 const nombreEstado = (codigo) => opciones.estados.find(([c]) => c === codigo)?.[1] ?? codigo;
 
 function selector(valor, lista, atributos = {}) {
@@ -76,7 +82,7 @@ const fechaCorta = (f) => new Date(f.length === 10 ? `${f}T12:00:00` : f).toLoca
 const AVISO_PRECIO = 'Precio orientativo de Cardmarket («tendencia»). No distingue el idioma ni el estado de tu carta.';
 
 // ---------- Mi colección ----------
-const VACIOS = { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '', minimo: '', maximo: '', repetidas: '', gradeo: '' };
+const VACIOS = { texto: '', coleccion: '', rareza: '', tipo: '', idioma: '', variante: '', minimo: '', maximo: '', repetidas: '', gradeo: '', lugar: '' };
 const filtros = { ...VACIOS, orden: 'alta', invertir: false, abiertos: false };
 const tiposDe = (c) => (c.tipos.length ? c.tipos : [c.categoria].filter(Boolean));
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -96,11 +102,12 @@ const contarCopias = (cartas) => cartas.reduce((m, c) => m.set(claveCarta(c), (m
 
 function cumple(c) {
   const f = filtros;
-  return (!f.texto || sinTildes(`${titulo(c)} ${c.nombre} ${c.coleccion} ${c.numero} ${c.notas || ''} ${c.gradeo?.certificado || ''}`).includes(sinTildes(f.texto)))
+  return (!f.texto || sinTildes(`${titulo(c)} ${c.nombre} ${c.coleccion} ${c.numero} ${c.notas || ''} ${c.lugar || ''} ${c.gradeo?.certificado || ''}`).includes(sinTildes(f.texto)))
     && (!f.coleccion || c.coleccionId === f.coleccion)
     && (!f.rareza || (c.rareza || 'Sin rareza') === f.rareza)
     && (!f.tipo || tiposDe(c).includes(f.tipo))
     && (!f.idioma || c.idioma === f.idioma)
+    && (!f.lugar || (f.lugar === '-' ? !c.lugar : c.lugar === f.lugar))
     && (!f.repetidas || copiasDe.get(claveCarta(c)) > 1)
     && (!f.gradeo || (f.gradeo === 'si' ? c.gradeo : f.gradeo === 'no' ? !c.gradeo : c.gradeo?.empresa === f.gradeo))
     && (!f.variante || (f.variante === 'primera' ? c.primeraEdicion : c.tipo === f.variante))
@@ -111,7 +118,8 @@ function cumple(c) {
 let ordenVisto = []; // las cartas tal como se ven en la lista
 async function verColeccion() {
   const cartas = await api('/api/coleccion');
-  if (!cartas.length) {
+  const cerrado = opciones.mercado ? await api('/api/sellado') : [];
+  if (!cartas.length && !cerrado.length) {
     return [h('h1', {}, 'Mi colección'), h('p', { class: 'suave' }, 'Todavía no hay cartas.'),
       h('a', { href: '#/anadir' }, h('button', { class: 'principal' }, 'Añadir la primera')),
       avisoSinRed(), avisoNube(), botonLaTengo(), accesos()];
@@ -130,8 +138,13 @@ async function verColeccion() {
     const copias = lista.reduce((n, c) => n + c.cantidad, 0);
     const valor = lista.reduce((n, c) => n + c.cantidad * (c.precio ?? 0), 0);
     const sin = lista.reduce((n, c) => n + (c.precio == null ? c.cantidad : 0), 0);
-    total.textContent = euros(copias === sin ? null : valor);
-    cuantas.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'}`;
+    // Las cajas y sobres suman cuando se ve todo, sin filtros.
+    const extra = lista.length === cartas.length ? cerrado : [];
+    const conPrecio = extra.filter((s) => s.precio != null);
+    const unidades = extra.reduce((n, s) => n + s.cantidad, 0);
+    total.textContent = euros(copias === sin && !conPrecio.length ? null : valor + conPrecio.reduce((n, s) => n + s.cantidad * s.precio, 0));
+    cuantas.textContent = [`${copias} ${copias === 1 ? 'carta' : 'cartas'}`,
+      unidades && `${unidades} ${unidades === 1 ? 'producto cerrado' : 'productos cerrados'}`].filter(Boolean).join(' · ');
     resumen.textContent = [sin && sin < copias && `${sin} sin precio, no suman.`, lista.length < cartas.length && 'Viendo solo las del filtro.']
       .filter(Boolean).join(' ');
     ordenVisto = lista.map((c) => c.id);
@@ -144,8 +157,9 @@ async function verColeccion() {
       h('strong', {}, titulo(c)),
       h('span', { class: 'suave' }, `${c.coleccion} · ${c.numero}`),
       h('span', { class: 'suave' }, `${c.idioma.toUpperCase()} · ${c.version} · ${c.estado}`),
-      h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio))
-    )) : [h('p', { class: 'suave ancho' }, 'Ninguna carta cumple esos filtros.')]));
+      h('span', { class: c.precio == null ? 'suave' : 'precio' }, euros(c.precio)),
+      c.lugar && h('span', { class: 'suave' }, `📍 ${c.lugar}`)
+    )) : [h('p', { class: 'suave ancho' }, cartas.length ? 'Ninguna carta cumple esos filtros.' : 'Todavía no hay cartas.')]));
   }
 
   const cambiar = (clave) => (ev) => { filtros[clave] = ev.target.value; pintar(); };
@@ -166,6 +180,7 @@ async function verColeccion() {
       opciones.mercado && filtro('Gradeo', 'gradeo', [['si', 'Solo gradeadas'], ['no', 'Sin gradear'],
         ...unicos(cartas.filter((c) => c.gradeo).map((c) => [c.gradeo.empresa, c.gradeo.empresa]))]),
       filtro('Repetidas', 'repetidas', [['si', 'Solo las repetidas']]),
+      cartas.some((c) => c.lugar) && filtro('Dónde está', 'lugar', [...unicos(cartas.filter((c) => c.lugar).map((c) => [c.lugar, c.lugar])), ['-', 'Sin sitio apuntado']]),
       ...[['minimo', 'Precio desde (€)'], ['maximo', 'Precio hasta (€)']].map(([clave, titulo]) => h('label', {}, titulo,
         h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: filtros[clave], oninput: cambiar(clave) }))),
       h('label', {}, 'Ordenar por', selector(filtros.orden,
@@ -198,7 +213,7 @@ function accesos(aPrecio = 0, repetidas = 0) {
     h('span', { class: 'icono', 'aria-hidden': 'true' }, icono), h('span', {}, rotulo), numero > 0 && h('b', {}, String(numero)));
   return h('nav', { class: 'accesos', 'aria-label': 'Listas' },
     uno('#/albumes', '📘', 'Álbumes'),
-    opciones.mercado && [uno('#/busco', '⭐', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', '🔁', 'Repetidas', repetidas), uno('#/ventas', '💶', 'Ventas')]);
+    opciones.mercado && [uno('#/busco', '⭐', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', '🔁', 'Repetidas', repetidas), uno('#/ventas', '💶', 'Ventas'), uno('#/cerrado', '📦', 'Cerrado')]);
 }
 const avisoSinRed = () => (navigator.onLine === false
   ? h('p', { class: 'aviso-copia' }, 'Sin conexión: ves lo que está guardado en el móvil.') : null);
@@ -247,6 +262,53 @@ async function verAlbumes() {
       f.total && barraProgreso(f.tienes, f.total)))];
 }
 
+// El álbum como la carpeta real: una página cada vez, con los huecos en su sitio.
+const carpeta = { activa: localStorage.getItem('vistaCarpeta') === '1', huecos: Number(localStorage.getItem('huecos')) || 9, paginas: new Map() };
+function vistaCarpeta(album, mias) {
+  const hoja = h('div', {});
+  function pintar() {
+    const total = Math.max(1, Math.ceil(album.cartas.length / carpeta.huecos));
+    const pagina = Math.min(carpeta.paginas.get(album.id) || 0, total - 1);
+    const pasar = (salto) => {
+      const otra = pagina + salto;
+      if (otra >= 0 && otra < total) { carpeta.paginas.set(album.id, otra); pintar(); }
+    };
+    const trozo = album.cartas.slice(pagina * carpeta.huecos, (pagina + 1) * carpeta.huecos);
+    const rejilla = h('div', { class: `hoja hoja-${carpeta.huecos}` }, Array.from({ length: carpeta.huecos }, (_, i) => {
+      const c = trozo[i];
+      if (!c) return h('div', { class: 'hueco vacio' });
+      const mia = mias.get(c.id);
+      return h(mia ? 'a' : 'div', { class: `hueco${mia ? '' : ' falta'}`, href: mia ? `#/carta/${mia.id}` : null, draggable: 'false' },
+        imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre), h('span', { class: 'suave' }, `${c.numero}${mia ? ' ✓' : ' · falta'}`));
+    }));
+    let desde = null;
+    let deslizado = false;
+    rejilla.addEventListener('pointerdown', (ev) => { desde = ev.clientX; deslizado = false; });
+    rejilla.addEventListener('pointerup', (ev) => {
+      const tramo = desde == null ? 0 : ev.clientX - desde;
+      desde = null;
+      if (Math.abs(tramo) > 60) { deslizado = true; pasar(tramo < 0 ? 1 : -1); }
+    });
+    rejilla.addEventListener('click', (ev) => { if (deslizado) ev.preventDefault(); });
+    const tamano = selector(String(carpeta.huecos), [['4', '4 huecos'], ['9', '9 huecos'], ['12', '12 huecos']], { 'aria-label': 'Huecos por página', onchange: () => {
+      const primera = pagina * carpeta.huecos;
+      carpeta.huecos = Number(tamano.value);
+      localStorage.setItem('huecos', tamano.value);
+      carpeta.paginas.set(album.id, Math.floor(primera / carpeta.huecos));
+      pintar();
+    } });
+    hoja.replaceChildren(
+      h('div', { class: 'pasar' },
+        h('button', { type: 'button', disabled: pagina === 0, 'aria-label': 'Página anterior', onclick: () => pasar(-1) }, '‹'),
+        h('strong', {}, `Página ${pagina + 1} de ${total}`),
+        h('button', { type: 'button', disabled: pagina === total - 1, 'aria-label': 'Página siguiente', onclick: () => pasar(1) }, '›')),
+      h('p', { class: 'suave' }, `Tienes ${trozo.filter((c) => mias.has(c.id)).length} de ${trozo.length} en esta página.`),
+      rejilla, h('p', {}, tamano));
+  }
+  pintar();
+  return hoja;
+}
+
 async function verAlbum(codigo) {
   const id = decodeURIComponent(codigo);
   const [album, grupos] = await Promise.all([api(`/api/albumes/${encodeURIComponent(id)}`), misColecciones()]);
@@ -283,7 +345,12 @@ async function verAlbum(codigo) {
     h('p', {}, `Tienes ${album.cartas.length - faltan.length} de ${album.cartas.length}.`),
     barraProgreso(album.cartas.length - faltan.length, album.cartas.length),
     faltan.length > 0 && h('div', { class: 'botones' }, calcular, apuntar), coste,
-    h('div', { class: 'rejilla' }, album.cartas.map((c) => h(mias.has(c.id) ? 'a' : 'div',
+    h('p', {}, h('button', { type: 'button', onclick: () => {
+      carpeta.activa = !carpeta.activa;
+      localStorage.setItem('vistaCarpeta', carpeta.activa ? '1' : '');
+      mostrar();
+    } }, carpeta.activa ? '▦ Ver todas seguidas' : '📖 Ver como carpeta')),
+    carpeta.activa ? vistaCarpeta({ ...album, id }, mias) : h('div', { class: 'rejilla' }, album.cartas.map((c) => h(mias.has(c.id) ? 'a' : 'div',
       { class: `carta${mias.has(c.id) ? '' : ' falta'}`, href: mias.has(c.id) ? `#/carta/${mias.get(c.id).id}` : null },
       imagenDeCarta(c.imagen && `${c.imagen}/low.webp`, c.nombre),
       h('strong', {}, c.nombre),
@@ -313,6 +380,8 @@ async function verCarta(id) {
   const gradeo = opciones.mercado && camposGradeo({ h, previo: c.gradeo });
   const pagado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal', value: c.pagado ?? '' });
   const notas = opciones.mercado && h('textarea', { rows: 2, maxlength: 300 }, c.notas || '');
+  const lugar = opciones.mercado && campoLugar(c.lugar, await api('/api/coleccion'));
+  if (c.lugar) datos.push(['Guardada en', c.lugar]);
   const soloUna = opciones.mercado && !c.gradeo && c.cantidad > 1 && h('input', { type: 'checkbox', checked: true });
   const ganancia = c.pagado != null && c.precio != null ? c.precio - c.pagado : null;
   const vendidas = opciones.mercado && h('input', { type: 'number', min: 1, max: c.cantidad, inputmode: 'numeric', value: 1 });
@@ -374,7 +443,7 @@ async function verCarta(id) {
         h('form', { onsubmit: intentar(async (ev) => {
           ev.preventDefault();
           const extras = opciones.mercado ? {
-            gradeo: gradeo.leer(), pagado: pagado.value === '' ? null : Number(pagado.value), notas: notas.value,
+            gradeo: gradeo.leer(), pagado: pagado.value === '' ? null : Number(pagado.value), notas: notas.value, lugar: lugar.entrada.value,
             soloUna: Boolean(soloUna && soloUna.checked)
           } : {};
           const guardada = await api(`/api/coleccion/${c.id}`, { method: 'PUT', body: { estado: estado.value, cantidad: Number(cantidad.value), idioma: lengua ? lengua.value : undefined, ...extras } });
@@ -385,6 +454,7 @@ async function verCarta(id) {
           gradeo && gradeo.nodo,
           soloUna && h('label', { class: 'casilla' }, soloUna, `Si la gradeas: solo una de las ${c.cantidad} copias`),
           pagado && h('label', {}, 'Lo que pagaste por copia (€)', pagado),
+          lugar && lugar.nodo,
           notas && h('label', {}, 'Notas', notas),
           h('div', { class: 'botones' },
             h('button', { class: 'principal' }, 'Guardar cambios'),
@@ -432,7 +502,9 @@ async function elegir(carta, escaneo) {
   const guardar = h('button', { class: 'principal' }, 'Guardar en mi colección');
   const gradeo = opciones.mercado && camposGradeo({ h });
   const pagado = opciones.mercado && h('input', { type: 'number', min: 0, step: 0.01, inputmode: 'decimal' });
-  const tengo = yaTengo(await api('/api/coleccion'), ficha);
+  const coleccion = await api('/api/coleccion');
+  const tengo = yaTengo(coleccion, ficha);
+  const lugar = opciones.mercado && campoLugar('', coleccion);
   const lengua = selector(ficha.idioma, Object.entries(opciones.idiomas), { onchange: intentar(async () => {
     const nueva = lengua.value;
     lengua.disabled = guardar.disabled = true; // que no se guarde a medio cambiar
@@ -463,7 +535,7 @@ async function elegir(carta, escaneo) {
     try {
       const guardada = await api('/api/coleccion', { method: 'POST', body: {
         idioma: ficha.idioma, cartaId: ficha.id, version: version.value, estado: estado.value, cantidad: Number(cantidad.value), escaneo, ...datosExtra(ficha),
-        ...(opciones.mercado ? { gradeo: gradeo.leer() ?? undefined, pagado: pagado.value === '' ? undefined : Number(pagado.value) } : {})
+        ...(opciones.mercado ? { gradeo: gradeo.leer() ?? undefined, pagado: pagado.value === '' ? undefined : Number(pagado.value), lugar: lugar.entrada.value || undefined } : {})
       } });
       avisarGuardada?.(guardada, Number(cantidad.value), titulo(ficha));
       dialogo.close();
@@ -489,6 +561,7 @@ async function elegir(carta, escaneo) {
       h('label', { class: 'ancho' }, 'Variante', version),
       h('label', { class: 'ancho' }, 'Estado', estado),
       h('label', {}, 'Cantidad', cantidad)),
+    lugar && lugar.nodo,
     gradeo && h('details', {}, h('summary', {}, 'Gradeo y precio pagado (opcional)'), gradeo.nodo, h('label', {}, 'Lo que pagaste por copia (€)', pagado)),
     quiero,
     h('div', { class: 'botones' }, guardar,
@@ -808,12 +881,16 @@ async function verPrecios() {
   };
   if (r.enCurso) setTimeout(seguir, 1500);
   const mias = await api('/api/coleccion');
+  const cerrado = opciones.mercado ? await api('/api/sellado') : [];
   const valiosas = mias.filter((c) => c.precio != null).sort((a, b) => b.precio - a.precio).slice(0, 10);
-  const compradas = mias.filter((c) => c.precio != null && c.pagado != null);
+  const compradas = [...mias, ...cerrado].filter((c) => c.precio != null && c.pagado != null);
   const sumar = (campo) => compradas.reduce((n, c) => n + c.cantidad * c[campo], 0);
   const cambios = opciones.mercado ? await listas.queHaCambiado() : [];
   const porColeccion = [...Map.groupBy(mias.filter((c) => c.precio != null), (c) => c.coleccion)]
-    .map(([nombre, cs]) => [nombre, cs.reduce((n, c) => n + c.cantidad * c.precio, 0)]).sort((a, b) => b[1] - a[1]);
+    .map(([nombre, cs]) => [nombre, cs.reduce((n, c) => n + c.cantidad * c.precio, 0)]);
+  const enCerrado = cerrado.reduce((n, s) => n + s.cantidad * (s.precio ?? 0), 0);
+  if (enCerrado) porColeccion.push(['Producto cerrado', enCerrado]);
+  porColeccion.sort((a, b) => b[1] - a[1]);
   if (porColeccion.length > 7) porColeccion.splice(6, porColeccion.length, ['Las demás', porColeccion.slice(6).reduce((n, [, v]) => n + v, 0)]);
   const reparto = porColeccion.length > 1 && [h('h2', {}, 'Dónde está tu valor'),
     h('dl', { class: 'reparto' }, porColeccion.flatMap(([nombre, v]) => [h('dt', {}, h('span', {}, nombre), h('b', {}, euros(v))),
@@ -822,7 +899,7 @@ async function verPrecios() {
     h('h1', {}, 'Precios'),
     h('p', { class: 'suave' }, 'Valor orientativo de tu colección'),
     h('p', { class: 'cifra' }, ultimo?.conPrecio ? euros(ultimo.total) : 'sin precio'),
-    ultimo?.sinPrecio > 0 && h('p', { class: 'suave' }, ultimo.sinPrecio === 1 ? '1 carta sin precio: no está sumada.' : `${ultimo.sinPrecio} cartas sin precio: no están sumadas.`),
+    ultimo?.sinPrecio > 0 && h('p', { class: 'suave' }, ultimo.sinPrecio === 1 ? '1 sin precio: no está sumada.' : `${ultimo.sinPrecio} sin precio: no están sumadas.`),
     h('p', { class: 'suave' }, `${AVISO_PRECIO} ${avisoCambio()}`),
     compradas.length > 0 && h('p', { class: 'veredicto' },
       `De las que has apuntado lo que pagaste: pagado ${euros(sumar('pagado'))}, valen ${euros(sumar('precio'))}.`),
@@ -980,6 +1057,7 @@ async function mostrar() {
     else if (seccion === 'busco' && opciones.mercado) contenido = await listas.verBusco();
     else if (seccion === 'vender' && opciones.mercado) contenido = await listas.verVender();
     else if (seccion === 'ventas' && opciones.mercado) contenido = await listas.verVentas();
+    else if (seccion === 'cerrado' && opciones.mercado) contenido = await listas.verCerrado();
     else if (seccion === 'copias') contenido = await verCopias();
     else contenido = await verColeccion();
   } catch (error) {
