@@ -96,7 +96,7 @@ const contarCopias = (cartas) => cartas.reduce((m, c) => m.set(claveCarta(c), (m
 
 function cumple(c) {
   const f = filtros;
-  return (!f.texto || sinTildes(`${titulo(c)} ${c.nombre} ${c.coleccion} ${c.numero}`).includes(sinTildes(f.texto)))
+  return (!f.texto || sinTildes(`${titulo(c)} ${c.nombre} ${c.coleccion} ${c.numero} ${c.notas || ''} ${c.gradeo?.certificado || ''}`).includes(sinTildes(f.texto)))
     && (!f.coleccion || c.coleccionId === f.coleccion)
     && (!f.rareza || (c.rareza || 'Sin rareza') === f.rareza)
     && (!f.tipo || tiposDe(c).includes(f.tipo))
@@ -108,6 +108,7 @@ function cumple(c) {
     && (f.maximo === '' || (c.precio != null && c.precio <= Number(f.maximo)));
 }
 
+let ordenVisto = []; // las cartas tal como se ven en la lista
 async function verColeccion() {
   const cartas = await api('/api/coleccion');
   if (!cartas.length) {
@@ -133,6 +134,7 @@ async function verColeccion() {
     cuantas.textContent = `${copias} ${copias === 1 ? 'carta' : 'cartas'}`;
     resumen.textContent = [sin && sin < copias && `${sin} sin precio, no suman.`, lista.length < cartas.length && 'Viendo solo las del filtro.']
       .filter(Boolean).join(' ');
+    ordenVisto = lista.map((c) => c.id);
     for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.tipo === filtros.tipo));
     rejilla.replaceChildren(...(lista.length ? lista.map((c) => h('a', { class: `carta${brilla(c) ? ' brilla' : ''}`,
       href: `#/carta/${c.id}`, style: `--tipo:${colorTipo(tiposDe(c)[0] || '') || 'transparent'}` },
@@ -289,6 +291,13 @@ async function verAlbum(codigo) {
 }
 
 // ---------- Ficha ----------
+// La carta a pantalla completa, para mirarla de cerca. Se cierra tocando.
+function ampliar(url, nombre) {
+  dialogo.classList.add('zoom');
+  dialogo.replaceChildren(h('img', { src: url, alt: nombre, onclick: () => dialogo.close() }));
+  dialogo.showModal();
+}
+
 const VOLVER = { album: 'al álbum', vender: 'a las repetidas', precios: 'a precios' };
 async function verCarta(id) {
   const c = await api(`/api/coleccion/${id}`);
@@ -317,10 +326,25 @@ async function verCarta(id) {
     }) },
       h('div', { class: 'campos' }, h('label', {}, 'Cuántas', vendidas), h('label', {}, 'Cobrado por cada una (€)', cobrado)),
       h('button', { class: 'principal' }, 'Apuntar venta')));
+  // Anterior y siguiente siguen el orden y los filtros de la lista; también deslizando el dedo.
+  const puesto = ordenVisto.indexOf(c.id);
+  const pasar = (salto) => { const otra = ordenVisto[puesto + salto]; if (puesto >= 0 && otra != null) location.replace(`#/carta/${otra}`); };
+  const paso = (salto, rotulo) => h('button', { type: 'button', disabled: ordenVisto[puesto + salto] == null, onclick: () => pasar(salto) }, rotulo);
+  const foto = imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande');
+  let desde = null;
+  foto.addEventListener('pointerdown', (ev) => { desde = ev.clientX; });
+  foto.addEventListener('pointerup', (ev) => {
+    if (desde == null) return;
+    const tramo = ev.clientX - desde;
+    desde = null;
+    if (Math.abs(tramo) > 60) pasar(tramo < 0 ? 1 : -1);
+    else if (Math.abs(tramo) < 10 && c.tieneImagen) ampliar(imagenPropia(c, 'high'), titulo(c));
+  });
   return [
     h('p', {}, h('a', { href: VOLVER[origen.split('/')[1]] ? origen : '#/' }, `← Volver ${VOLVER[origen.split('/')[1]] || 'a mi colección'}`)),
     h('div', { class: 'ficha' },
-      h('div', {}, imagenDeCarta(imagenPropia(c, 'high'), titulo(c), 'grande'),
+      h('div', {}, foto,
+        puesto >= 0 && ordenVisto.length > 1 && h('div', { class: 'pasar' }, paso(-1, '‹ Anterior'), h('span', { class: 'suave' }, `${puesto + 1} de ${ordenVisto.length}`), paso(1, 'Siguiente ›')),
         c.tieneImagen && c.imagenIdioma !== c.idioma && h('p', { class: 'suave' }, avisoImagen(c))),
       h('div', {},
         h('h1', {}, titulo(c)),
@@ -785,6 +809,12 @@ async function verPrecios() {
   const compradas = mias.filter((c) => c.precio != null && c.pagado != null);
   const sumar = (campo) => compradas.reduce((n, c) => n + c.cantidad * c[campo], 0);
   const cambios = opciones.mercado ? await listas.queHaCambiado() : [];
+  const porColeccion = [...Map.groupBy(mias.filter((c) => c.precio != null), (c) => c.coleccion)]
+    .map(([nombre, cs]) => [nombre, cs.reduce((n, c) => n + c.cantidad * c.precio, 0)]).sort((a, b) => b[1] - a[1]);
+  if (porColeccion.length > 7) porColeccion.splice(6, porColeccion.length, ['Las demás', porColeccion.slice(6).reduce((n, [, v]) => n + v, 0)]);
+  const reparto = porColeccion.length > 1 && [h('h2', {}, 'Dónde está tu valor'),
+    h('dl', { class: 'reparto' }, porColeccion.flatMap(([nombre, v]) => [h('dt', {}, h('span', {}, nombre), h('b', {}, euros(v))),
+      h('dd', {}, h('i', { style: `width:${Math.max(1, (v / (porColeccion[0][1] || 1)) * 100)}%` }))]))];
   return [
     h('h1', {}, 'Precios'),
     h('p', { class: 'suave' }, 'Valor orientativo de tu colección'),
@@ -796,6 +826,7 @@ async function verPrecios() {
     grafica(r.historial.map((d) => ({ dia: d.dia, valor: d.conPrecio ? d.total : null })), 'Valor de la colección'),
     h('p', { class: 'suave' }, 'La línea también sube o baja cuando añades o quitas cartas.'),
     ...cambios,
+    ...(reparto || []),
     valiosas.length > 0 && h('h2', {}, valiosas.length === 1 ? 'Tu carta más valiosa' : `Tus ${valiosas.length} cartas más valiosas`),
     valiosas.length > 0 && h('ol', { class: 'valiosas' }, valiosas.map((c) => h('li', {},
       h('a', { href: `#/carta/${c.id}` }, h('span', {}, `${titulo(c)} · ${c.idioma.toUpperCase()} · ${c.numero}${c.gradeo ? ` · ${etiquetaGradeo(c.gradeo)}` : ''}`), h('b', {}, euros(c.precio)))))),
@@ -964,7 +995,7 @@ const listas = crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, i
 for (const estado of ['online', 'offline']) window.addEventListener(estado, () => { if (['', '#/'].includes(location.hash)) mostrar(); });
 window.addEventListener('copia-fallida', () => { if (['', '#/'].includes(location.hash)) mostrar(); });
 
-dialogo.addEventListener('close', () => dialogo.replaceChildren());
+dialogo.addEventListener('close', () => { dialogo.classList.remove('zoom'); dialogo.replaceChildren(); });
 alArrancar();
 // Ningún fallo se queda callado.
 window.addEventListener('unhandledrejection', (ev) => avisar(ev.reason?.message || 'Algo ha fallado.'));

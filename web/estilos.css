@@ -179,3 +179,13 @@ body.cargando::after { content: ""; position: fixed; left: 50%; top: 45%; width:
 .tanda { display: flex; gap: 8px; }
 .tanda button { white-space: nowrap; }
 .tanda button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
+
+.pasar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; }
+.ficha .imagen.grande { cursor: zoom-in; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.ficha .imagen.grande img { -webkit-user-drag: none; }
+dialog.zoom { width: auto; max-width: 96vw; max-height: 96dvh; padding: 0; border: 0; background: none; overflow: hidden; }
+dialog.zoom img { display: block; max-width: 96vw; max-height: 92dvh; border-radius: 16px; }
+.reparto { display: block; }
+.reparto dt { display: flex; justify-content: space-between; gap: 12px; color: var(--texto); }
+.reparto dd { height: 8px; margin: 4px 0 12px; border-radius: 4px; background: #0b1024; overflow: hidden; }
+.reparto i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #3987e5; }
