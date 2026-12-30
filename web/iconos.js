@@ -1,43 +1,33 @@
-// Iconos propios de la app, dibujados a mano en SVG. El contorno toma el color del texto y los
-// rellenos usan los colores de la Pokédex. Son dibujos fijos: nunca llevan datos de fuera.
-const A = '#ffcb05'; // amarillo
-const R = '#e3263a'; // rojo
-const Z = '#47b7f5'; // azul
-const B = '#fff';
-const relleno = (color, d) => `<path fill="${color}" d="${d}"/>`;
-const circulo = (color, x, y, r) => `<circle fill="${color}" cx="${x}" cy="${y}" r="${r}"/>`;
-const caja = (color, x, y, ancho, alto, radio = 2) => `<rect fill="${color}" x="${x}" y="${y}" width="${ancho}" height="${alto}" rx="${radio}"/>`;
-const linea = (d, color = 'currentColor') => `<path stroke="${color}" d="${d}"/>`;
-const estrella = 'M12 5.500l1.900 3.900 4.300.6-3.100 3 .7 4.300-3.800-2-3.800 2 .7-4.300-3.100-3 4.300-.6z';
-
+// Iconos propios: línea fina de un solo color (el del texto). Son dibujos fijos: nunca llevan
+// datos de fuera.
 const DIBUJOS = {
-  camara: caja(R, 2, 7, 20, 14, 3) + relleno(R, 'M7.500 7l1.500-3h6l1.500 3') + circulo(B, 12, 14, 4.500) + circulo(Z, 12, 14, 2.200) + circulo(A, 18.500, 10.500, 1.200),
-  lugar: relleno(R, 'M12 22s-7.500-7-7.500-12.500a7.500 7.500 0 0 1 15 0C19.500 15 12 22 12 22z') + circulo(B, 12, 9.500, 3),
-  busco: caja(Z, 4, 2, 16, 20, 2.500) + relleno(A, estrella),
-  ayuda: circulo(Z, 12, 12, 10) + linea('M9 9.500a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.100-1.500 2.400', B) + circulo(B, 12, 17.800, 1.300),
-  lupa: circulo(Z, 10, 10, 7) + circulo(B, 8, 8, 2) + linea('M15.500 15.500L21 21'),
-  album: caja(R, 4, 3, 16, 18) + linea('M8 3v18') + circulo(B, 14, 10, 3.200) + linea('M10.800 10h6.400'),
-  repetidas: caja(Z, 3, 3, 12, 16) + caja(A, 9, 6, 12, 16),
-  ventas: circulo(A, 12, 12, 10) + linea('M15.500 8.500a5 5 0 1 0 0 7M6.500 10.500h7M6.500 13.500h6', '#111'),
-  cerrado: relleno(A, 'M12 2.500l9 4.500v10l-9 4.500-9-4.500V7z') + linea('M3 7l9 4.500L21 7M12 11.500v10') + linea('M7.500 4.800l9 4.500', R),
-  rejilla: caja(A, 3, 3, 8, 8) + caja(Z, 13, 3, 8, 8) + caja(Z, 3, 13, 8, 8) + caja(R, 13, 13, 8, 8),
-  carpeta: relleno(Z, 'M2 5c4-1.500 7-1 10 1 3-2 6-2.500 10-1v14c-4-1.500-7-1-10 1-3-2-6-2.500-10-1z') + linea('M12 6v14') + caja(A, 4.500, 8, 5, 7, 1) + caja(B, 14.500, 8, 5, 7, 1),
-  subida: linea('M3 19h18M5 15l5-5 3 3 6-7M15 6h4v4'),
-  luz: relleno(A, 'M5 3h14l-4 7H9z') + caja(R, 9, 10, 6, 11),
-  codigo: caja(B, 2, 4, 20, 16) + linea('M6 8v8M9 8v8M11.500 8v8M15 8v8M18 8v8', '#111'),
-  info: circulo(Z, 12, 12, 10) + linea('M12 11v6', B) + circulo(B, 12, 7.500, 1.300),
-  alerta: relleno(A, 'M12 3l10 18H2z') + linea('M12 9.500v5', '#111') + circulo('#111', 12, 17.500, .9),
-  guardar: caja(Z, 3, 3, 18, 18, 3) + caja(B, 7, 3, 10, 6, 1) + caja(A, 7, 13, 10, 8, 1),
-  anadir: caja(Z, 4, 2, 16, 20, 2.500) + circulo(A, 12, 12, 5.500) + linea('M12 9v6M9 12h6', '#111'),
-  mercado: relleno(R, 'M4 9h16l-1 12H5z') + linea('M8 9V7a4 4 0 0 1 8 0v2') + circulo(B, 12, 15, 2.500),
-  copias: relleno(Z, 'M7 19a5 5 0 0 1-.5-10 6 6 0 0 1 11.300 1.500A4.300 4.300 0 0 1 17 19z') + linea('M12 16v-6M9.500 12.500L12 10l2.500 2.500', '#111')
+  camara: 'M4 8h3l1.500-2.500h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM15.500 13.500a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0z',
+  lugar: 'M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11zM14.200 10a2.200 2.200 0 1 1-4.400 0 2.200 2.200 0 0 1 4.400 0z',
+  busco: 'M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z',
+  ayuda: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .9-1 1.700M12 17v.100',
+  lupa: 'M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0zM15.500 15.500L20 20',
+  album: 'M6 3h13v18H6a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 6 3zM8.500 3v18',
+  repetidas: 'M8 8h11v13H8zM5 16V3h11v2',
+  ventas: 'M17.500 6.500a7 7 0 1 0 0 11M4 10.500h9M4 13.500h8',
+  cerrado: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
+  rejilla: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z',
+  carpeta: 'M12 6c-2.500-1.700-5.500-2-9-1v13c3.500-1 6.500-.7 9 1 2.500-1.700 5.500-2 9-1V5c-3.500-1-6.500-.7-9 1zM12 6v13',
+  subida: 'M3 19h18M5 15l5-5 3 3 6-7M15 6h4v4',
+  luz: 'M7 3h10v4l-2 3v11H9V10L7 7zM7 7h10M12 13v2',
+  codigo: 'M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11v5.500M12 7.500v.100',
+  alerta: 'M12 4l9 16H3zM12 10v4M12 17v.100',
+  guardar: 'M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 4v5h7V4M8 20v-6h8v6',
+  anadir: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M12 8v8M8 12h8',
+  mercado: 'M4 9h16l-1 11H5zM8 9V7a4 4 0 0 1 8 0v2',
+  copias: 'M12 3v11M8 10l4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'
 };
 
 export function icono(nombre) {
   const marco = document.createElement('span');
   marco.className = 'ico';
   marco.setAttribute('aria-hidden', 'true');
-  marco.innerHTML = `<svg viewBox="0 0 24 24">${DIBUJOS[nombre]}</svg>`;
+  marco.innerHTML = `<svg viewBox="0 0 24 24"><path d="${DIBUJOS[nombre]}"/></svg>`;
   return marco;
 }
 export const NOMBRES = Object.keys(DIBUJOS);
