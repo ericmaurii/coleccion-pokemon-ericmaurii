@@ -209,3 +209,28 @@ dialog.zoom img { display: block; max-width: 96vw; max-height: 92dvh; border-rad
 details.producto summary { cursor: pointer; }
 details.producto ul { margin: 4px 0 0; padding-left: 20px; }
 details.producto li { margin: 6px 0; }
+
+/* Inicio compacto: que se vean cartas sin bajar. */
+.solo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+main { padding-top: 10px; }
+.cabecera { padding-bottom: 12px; }
+#vista p:empty { display: none; }
+#vista .marcador { margin: 2px 0 8px; padding: 7px 14px 9px; gap: 0; }
+#vista .marcador strong { font-size: 1.9rem; line-height: 1.25; }
+.chips.fila { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.chips.fila > * { flex: none; }
+.herramientas { position: relative; }
+.herramientas summary { padding: 9px 0; }
+.herramientas > .enlace { position: absolute; top: 0; right: 0; min-height: 38px; }
+.accesos { margin: 8px 0; }
+.acceso { padding: 6px 2px; }
+.acceso .icono, .ancho-total .icono { display: grid; }
+.acceso .icono svg, .ancho-total svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ancho-total { display: flex; align-items: center; justify-content: center; gap: 8px; }
+p:has(> .ancho-total) { margin: 8px 0; }
+button.enlace { background: none; border: 0; box-shadow: none; color: #8fb8ff; padding: 0 2px; text-decoration: underline; font-size: .9rem; }
+button.enlace:disabled { color: var(--suave); text-decoration: none; }
+.enlaces { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.enlaces a { font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
+details.info summary { padding: 4px 0; color: var(--suave); font-size: .85rem; }
+details.info p { margin: 2px 0 8px; }

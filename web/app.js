@@ -225,31 +225,46 @@ async function verColeccion() {
       } }, 'Quitar filtros')));
 
   // Atajos por tipo de energía, con los tipos que tienes.
-  const chips = h('div', { class: 'chips' }, [...new Set(cartas.flatMap(tiposDe))].filter(colorTipo).map((t) => h('button', {
+  const chips = h('div', { class: 'chips fila' }, [...new Set(cartas.flatMap(tiposDe))].filter(colorTipo).map((t) => h('button', {
     type: 'button', class: 'tipo', style: `--tipo:${colorTipo(t)}`, 'data-tipo': t,
     onclick: () => { filtros.tipo = filtros.tipo === t ? '' : t; mostrar(); } }, t)));
 
   pintar();
   const enBusca = opciones.mercado ? [...await api('/api/busco'), ...await api('/api/busco-cerrado')] : [];
-  return [h('h1', {}, 'Mi colección'),
+  return [h('h1', { class: 'solo-lector' }, 'Mi colección'),
     h('div', { class: 'marcador' }, h('span', {}, 'Valor de tu colección'), total, cuantas), resumen,
     avisoCambio() && h('p', { class: 'suave' }, avisoCambio()),
     avisoSinRed(), avisoNube(), avisoCopia(cartas),
     botonLaTengo(), accesos(enBusca.filter(alPrecio).length, sobrantes(cartas).reduce((n, c) => n + c.sobran, 0)), chips,
     h('input', { type: 'search', placeholder: 'Buscar en mi colección', value: filtros.texto,
       'aria-label': 'Buscar en mi colección', oninput: cambiar('texto') }),
-    panel,
-    opciones.mercado && !marcadas && h('p', {}, h('button', { type: 'button', onclick: () => { marcadas = new Set(); mostrar(); } }, '📍 Poner sitio a varias')),
+    h('div', { class: 'herramientas' }, panel,
+      opciones.mercado && !marcadas && h('button', { type: 'button', class: 'enlace', onclick: () => { marcadas = new Set(); mostrar(); } }, '📍 Poner sitio a varias')),
     marcadas && h('p', { class: 'veredicto' }, 'Toca las cartas y abajo escribe dónde las guardas. Con los filtros eliges cuáles ver.'),
     rejilla, !marcadas && enlaceAyuda(), barraSitio];
 }
 
+// Iconos de línea, como los de la barra de abajo. Son dibujos fijos de la app.
+const DIBUJOS = {
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4 4"/>',
+  album: '<path d="M5 4h13v16H6a1.500 1.500 0 0 1-1.500-1.500v-13A1.500 1.500 0 0 1 6 4M9 4v16"/>',
+  busco: '<path d="m12 4 2.400 5 5.400.700-4 3.800 1 5.400L12 16.300l-4.800 2.600 1-5.400-4-3.800 5.400-.700z"/>',
+  repetidas: '<path d="M5 9h13l-3-3M19 15H6l3 3"/>',
+  ventas: '<circle cx="12" cy="12" r="8"/><path d="M15 9a4 4 0 1 0 0 6M7 11h6M7 13.500h5"/>',
+  cerrado: '<path d="m12 3 8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/>'
+};
+function icono(nombre) {
+  const caja = h('span', { class: 'icono', 'aria-hidden': 'true' });
+  caja.innerHTML = `<svg viewBox="0 0 24 24">${DIBUJOS[nombre]}</svg>`;
+  return caja;
+}
+
 function accesos(aPrecio = 0, repetidas = 0) {
-  const uno = (href, icono, rotulo, numero, destacado) => h('a', { class: `acceso${destacado ? ' destacado' : ''}`, href },
-    h('span', { class: 'icono', 'aria-hidden': 'true' }, icono), h('span', {}, rotulo), numero > 0 && h('b', {}, String(numero)));
+  const uno = (href, dibujo, rotulo, numero, destacado) => h('a', { class: `acceso${destacado ? ' destacado' : ''}`, href },
+    icono(dibujo), h('span', {}, rotulo), numero > 0 && h('b', {}, String(numero)));
   return h('nav', { class: 'accesos', 'aria-label': 'Listas' },
-    uno('#/albumes', '📘', 'Álbumes'),
-    opciones.mercado && [uno('#/busco', '⭐', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', '🔁', 'Repetidas', repetidas), uno('#/ventas', '💶', 'Ventas'), uno('#/cerrado', '📦', 'Cerrado')]);
+    uno('#/albumes', 'album', 'Álbumes'),
+    opciones.mercado && [uno('#/busco', 'busco', 'Busco', aPrecio, aPrecio > 0), uno('#/vender', 'repetidas', 'Repetidas', repetidas), uno('#/ventas', 'ventas', 'Ventas'), uno('#/cerrado', 'cerrado', 'Cerrado')]);
 }
 const enlaceAyuda = () => opciones.mercado && h('p', { class: 'ayuda' }, h('a', { href: '#/ayuda' }, '❓ Cómo se usa'));
 const avisoSinRed = () => (navigator.onLine === false
@@ -751,7 +766,7 @@ function abrirCamara(consulta = false) {
 }
 // En una tienda o una feria: mirar si ya la tienes y cuánto vale, sin guardar nada.
 const botonLaTengo = () => opciones.mercado && hayCamara()
-  && h('p', {}, h('button', { type: 'button', class: 'principal ancho-total', onclick: intentar(() => abrirCamara(true)) }, '🔎 ¿La tengo?'));
+  && h('p', {}, h('button', { type: 'button', class: 'principal ancho-total', onclick: intentar(() => abrirCamara(true)) }, icono('buscar'), '¿La tengo?'));
 
 // ---------- Escáner ----------
 let escaneoPendiente; // si no está entre las propuestas y la buscas a mano, cuenta como fallo

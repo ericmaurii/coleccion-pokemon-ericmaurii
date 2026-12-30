@@ -2,6 +2,8 @@
 import { sobrantes, alPrecio } from './comun/listas.js';
 
 export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, mostrar, idiomas, titulo, avisoPrecio }) {
+  // La explicación queda a un toque; lo importante, a la vista.
+  const info = (resumen, texto) => h('details', { class: 'info' }, h('summary', {}, `ⓘ ${resumen}`), h('p', { class: 'suave' }, texto));
   const volver = () => h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección'));
   const detalle = (c) => `${c.coleccion} · ${c.numero} · ${idiomas()[c.idioma]} · ${c.version}`;
 
@@ -56,7 +58,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
       h('option', { value: '' }, 'Todas las colecciones'), colecciones.map((c) => h('option', { value: c }, c)));
     elegir.value = filtro;
     return [volver(), h('h1', {}, '⭐ Busco'),
-      h('p', { class: 'suave' }, `Cartas que quieres conseguir. Se te avisa cuando bajan a tu precio. ${avisoPrecio()}`),
+      info('Precios orientativos', `Cartas que quieres conseguir. Se te avisa cuando bajan a tu precio. ${avisoPrecio()}`),
       h('p', {}, h('a', { class: 'boton principal', href: '#/anadir' }, 'Buscar una carta para apuntar')),
       !lista.length && !cajas.length && h('p', { class: 'suave' }, 'Aún no hay ninguna. Busca una carta en «Añadir» y toca «Apuntar en Busco», o una caja en Mercado → Cajas.'),
       colecciones.length > 1 && h('p', {}, elegir),
@@ -103,11 +105,11 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const sin = filas.reduce((n, c) => n + (c.precio == null ? c.sobran : 0), 0);
     const total = copias === sin ? null : filas.reduce((n, c) => n + c.sobran * (c.precio ?? 0), 0);
     const cabecera = [volver(), h('h1', {}, '🔁 Para vender o cambiar'),
-      h('p', { class: 'suave' }, 'Las copias que te sobran: de cada versión te quedas una, la gradeada o la de mejor estado.')];
+      info('Precios orientativos', `Las copias que te sobran: de cada versión te quedas una, la gradeada o la de mejor estado. ${avisoPrecio()}`)];
     if (!filas.length) return [...cabecera, h('p', {}, 'No tienes ninguna carta repetida.')];
     return [...cabecera,
       h('div', { class: 'marcador' }, h('span', {}, 'Valor de lo que te sobra'), h('strong', {}, euros(total)), h('span', {}, `${copias} ${copias === 1 ? 'carta' : 'cartas'}`)),
-      h('p', { class: 'suave' }, [sin && `${sin} sin precio, no suman.`, avisoPrecio()].filter(Boolean).join(' ')),
+      sin > 0 && h('p', { class: 'suave' }, `${sin} sin precio, no suman.`),
       h('p', {}, h('button', { type: 'button', class: 'principal', onclick: intentar(() => compartir(textoLista(filas, total, sin))) }, 'Enviar la lista')),
       h('ol', { class: 'valiosas' }, filas.map((c) => h('li', {}, h('a', { href: `#/carta/${c.id}` },
         h('span', {}, `${c.sobran}× ${titulo(c)} · ${c.idioma.toUpperCase()} · ${c.numero} · ${c.estado}`), h('b', {}, euros(c.precio))))))];
@@ -146,7 +148,7 @@ export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, 
     const comprados = conPrecio.filter((s) => s.pagado != null);
     const unidades = lista.reduce((n, s) => n + s.cantidad, 0);
     return [volver(), h('h1', {}, '📦 Producto cerrado'),
-      h('p', { class: 'suave' }, `Cajas, sobres y latas sin abrir. Precio orientativo de Cardmarket («tendencia»); no distingue el idioma.`),
+      info('Precios orientativos', 'Cajas, sobres y latas sin abrir. El precio es la «tendencia» de Cardmarket y no distingue el idioma.'),
       lista.length > 0 && h('div', { class: 'marcador' }, h('span', {}, 'Valor de lo cerrado'),
         h('strong', {}, euros(conPrecio.length ? suma(conPrecio, 'precio') : null)), h('span', {}, `${unidades} ${unidades === 1 ? 'producto' : 'productos'}`)),
       comprados.length > 0 && h('p', { class: 'veredicto' }, `Pagaste ${euros(suma(comprados, 'pagado'))} y valen ${euros(suma(comprados, 'precio'))}.`),

@@ -8,7 +8,7 @@ const TEMAS = [
     'Las japonesas no se escanean: escribe el nombre en español, o el número como 025/165, y elige el idioma al añadirla.',
     'Sin cámara, usa «Subir una foto».']],
   ['🔎 ¿La tengo?', [
-    'En «Colección», toca «🔎 ¿La tengo?» y escanea una carta en la tienda o antes de cambiarla.',
+    'En «Colección», toca «¿La tengo?» y escanea una carta en la tienda o antes de cambiarla.',
     'Te dice cuántas tienes, dónde están y si la tienes apuntada en «Busco».']],
   ['🗂 Tu colección', [
     'Toca una carta para ver su ficha. Desliza para pasar a la siguiente y toca la imagen para ampliarla.',

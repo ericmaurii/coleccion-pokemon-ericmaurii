@@ -42,7 +42,7 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     const comparador = h('div', {});
 
     function pintarComparador() {
-      if (!comparadas.size) return comparador.replaceChildren(h('p', { class: 'suave' }, 'Toca «Comparar» en dos o más productos para ver cuál te conviene.'));
+      if (!comparadas.size) return comparador.replaceChildren();
       const veredicto = h('p', { class: 'veredicto' });
       const calcular = () => {
         const filas = [...comparadas.values()].map((c) => {
@@ -99,14 +99,15 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
           h('strong', {}, p.nombre),
           h('span', {}, p.tendencia == null ? [h('b', {}, `desde ${euros(p.desde)}`), ` · sin tendencia · ${p.tipo}`] : [h('b', {}, euros(p.tendencia)), ` tendencia · desde ${euros(p.desde)} · ${p.tipo}`]),
           h('div', { class: 'botones' },
-            h('button', { type: 'button', disabled: comparadas.has(p.id) || null, onclick: () => {
+            h('button', { type: 'button', onclick: () => loTengo(p) }, 'Lo tengo'),
+            h('button', { type: 'button', onclick: () => loBusco(p) }, '⭐ Busco')),
+          h('div', { class: 'enlaces' },
+            h('button', { type: 'button', class: 'enlace', disabled: comparadas.has(p.id) || null, onclick: () => {
               if (comparadas.size >= 4) return avisar('Compara como mucho cuatro a la vez.');
               comparadas.set(p.id, { producto: p, pedido: 0, sobres: 0 });
               pintar();
               pintarComparador();
             } }, comparadas.has(p.id) ? 'En la comparativa' : 'Comparar'),
-            h('button', { type: 'button', onclick: () => loTengo(p) }, 'Lo tengo'),
-            h('button', { type: 'button', onclick: () => loBusco(p) }, '⭐ Busco'),
             enlace(`https://www.cardmarket.com/es/Pokemon/Products?idProduct=${p.id}`, 'Ver ofertas')))));
     }
     texto.addEventListener('input', pintar);
@@ -115,7 +116,8 @@ export function crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta,
     pintar();
     pintarComparador();
     return [h('h1', {}, 'Mercado'), pestanas('cajas'),
-      h('p', { class: 'suave' }, `Precios de Cardmarket del ${fechaCorta(cajas.fecha.slice(0, 10))}. ${avisoCambio()} Son orientativos: no distinguen el idioma ni incluyen el envío, y «desde» puede ser una oferta en mal estado o en otro idioma.`),
+      h('details', { class: 'info' }, h('summary', {}, `ⓘ Precios orientativos del ${fechaCorta(cajas.fecha.slice(0, 10))}`),
+        h('p', { class: 'suave' }, `Son de Cardmarket. ${avisoCambio()} No distinguen el idioma ni incluyen el envío, y «desde» puede ser una oferta en mal estado o en otro idioma. Toca «Comparar» en dos o más productos para ver cuál te conviene.`)),
       comparador, texto, h('div', { class: 'campos' }, tipo, orden), lista];
   }
 
