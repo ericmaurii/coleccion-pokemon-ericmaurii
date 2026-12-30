@@ -2,7 +2,7 @@
 import { IDIOMAS, ESTADOS, DIA, hoy, redondear } from '../comun/utiles.js';
 import { crearBusqueda, descargarColecciones } from '../comun/busqueda.js';
 import { versionesDe, etiquetaVersion } from '../comun/versiones.js';
-import { cambio } from '../comun/listas.js';
+import { cambio, compactar } from '../comun/listas.js';
 import { coleccionEs, palabraEs } from '../comun/espanol.js';
 import { ErrorCopia, escribirCsv, leerCsv } from '../comun/csv.js';
 
@@ -76,6 +76,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       fechaPrecio: precio?.dia ?? null, trend: precio?.trend ?? null, low: precio?.low ?? null,
       avg30: precio?.avg30 ?? null, compartido: Boolean(precio?.compartido)
     };
+    registro.dias = compactar(registro.dias, hoy(ahora));
     await almacen.poner('precios', clave, registro);
   }
   const ultimo = (registro) => {
@@ -118,7 +119,7 @@ export function crearNucleo({ almacen, pedir, buscarGradeada = async () => undef
       conPrecio: cartas.reduce((n, c) => n + (c.precio == null ? 0 : c.cantidad), 0),
       sinPrecio: cartas.reduce((n, c) => n + (c.precio == null ? c.cantidad : 0), 0)
     };
-    await almacen.poner('meta', 'valor', valor);
+    await almacen.poner('meta', 'valor', compactar(valor, hoy()));
   }
 
   // Pone a una gradeada el precio de la fuente. buscarGradeada da euros, null si la fuente no tiene

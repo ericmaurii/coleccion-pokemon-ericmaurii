@@ -27,3 +27,16 @@ export function cambio(registro) {
 }
 
 export const alPrecio = (b) => b.precio != null && b.maximo != null && b.precio <= b.maximo;
+
+// Un historial de precios diario crecería sin fin (y con él la copia). Se guarda cada día de los dos
+// últimos meses, uno por semana hasta el año y uno por mes a partir de ahí: el último de cada tramo.
+export function compactar(dias, hoy) {
+  const ahora = Date.parse(`${hoy}T12:00:00Z`);
+  const tramos = new Map();
+  for (const dia of Object.keys(dias).sort()) {
+    const t = Date.parse(`${dia}T12:00:00Z`);
+    const edad = (ahora - t) / 86_400_000;
+    tramos.set(edad <= 60 ? dia : edad <= 365 ? `s${Math.floor((t / 86_400_000 + 3) / 7)}` : dia.slice(0, 7), dia);
+  }
+  return Object.fromEntries([...tramos.values()].map((dia) => [dia, dias[dia]]));
+}

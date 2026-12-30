@@ -5,7 +5,7 @@ import { sobrantes, alPrecio } from './comun/listas.js';
 import { escanearEnVivo, hayCamara } from './vivo.js';
 import { crearMercado } from './mercado.js';
 import { camposGradeo, etiquetaGradeo } from './gradeo.js';
-import { cargarCambio, disponibles, moneda, ponerMoneda, MONEDAS, dinero as euros, simbolo, avisoCambio } from './moneda.js';
+import { cargarCambio, disponibles, moneda, ponerMoneda, MONEDAS, dinero as euros, avisoCambio } from './moneda.js';
 
 const vista = document.querySelector('#vista');
 const dialogo = document.querySelector('#dialogo');
@@ -958,7 +958,7 @@ async function mostrar() {
 }
 
 const verMercado = crearMercado({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, dialogo, idiomas: () => opciones.idiomas, abrirCarta: elegir });
-const listas = crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, imagenPropia, intentar, mostrar, titulo,
+const listas = crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, mostrar, titulo,
   idiomas: () => opciones.idiomas, avisoPrecio: () => `${AVISO_PRECIO} ${avisoCambio()}` });
 // La copia falla en segundo plano: si se está en la pantalla principal, se repinta para avisar.
 for (const estado of ['online', 'offline']) window.addEventListener(estado, () => { if (['', '#/'].includes(location.hash)) mostrar(); });

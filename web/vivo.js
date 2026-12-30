@@ -45,6 +45,26 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
   video.muted = true;
   video.srcObject = flujo;
 
+  // La pantalla no se apaga mientras se escanea y, si el móvil deja, hay botón de linterna.
+  let despierta;
+  const noDormir = async () => { try { despierta = await navigator.wakeLock?.request('screen'); } catch { /* sin permiso: da igual */ } };
+  const alVolver = () => { if (!document.hidden) noDormir(); };
+  noDormir();
+  document.addEventListener('visibilitychange', alVolver);
+  const pista = flujo.getVideoTracks()[0];
+  if (pista.getCapabilities?.().torch) {
+    let encendida = false;
+    const linterna = h('button', { type: 'button', 'aria-pressed': 'false', onclick: async () => {
+      try {
+        await pista.applyConstraints({ advanced: [{ torch: !encendida }] });
+        encendida = !encendida;
+        linterna.setAttribute('aria-pressed', String(encendida));
+        linterna.textContent = encendida ? '🔦 Apagar' : '🔦 Luz';
+      } catch { avisar('No se pudo encender la linterna.'); }
+    } }, '🔦 Luz');
+    panel.querySelector('.tanda').append(linterna);
+  }
+
   let abierto = true;
   let guardadas = 0;
   let modo = 'buscando'; // 'buscando' | 'ocupado' | 'resultado' | 'esperando'
@@ -58,6 +78,8 @@ export async function escanearEnVivo({ h, api, avisar, euros, imagenDeCarta, idi
     if (!abierto) return;
     abierto = false;
     flujo.getTracks().forEach((t) => t.stop());
+    document.removeEventListener('visibilitychange', alVolver);
+    despierta?.release().catch(() => {});
     panel.remove();
     window.removeEventListener('hashchange', cerrar);
     if (guardadas) avisar(guardadas === 1 ? '1 carta guardada.' : `${guardadas} cartas guardadas.`);

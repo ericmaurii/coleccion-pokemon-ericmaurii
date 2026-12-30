@@ -148,6 +148,13 @@ async function guardarImagenes() {
 }
 
 // Al abrir la app (y al volver a ella) se ponen al día los precios atrasados.
+// Una versión nueva no interrumpe: espera a que no haya ventana, cámara ni nada escribiéndose.
+function recargarSinEstorbar() {
+  const ocupada = () => document.querySelector('dialog[open], .vivo')
+    || (!document.hidden && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName));
+  if (ocupada()) setTimeout(recargarSinEstorbar, 3000); else location.reload();
+}
+
 export function alArrancar() {
   navigator.storage?.persist?.();
   nucleo.actualizar().finally(copiarSola);
@@ -159,7 +166,7 @@ export function alArrancar() {
   if ('serviceWorker' in navigator) {
     // Cuando llega una versión nueva se recarga sola: en el móvil la app casi nunca se cierra.
     const habia = navigator.serviceWorker.controller;
-    if (habia) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    if (habia) navigator.serviceWorker.addEventListener('controllerchange', recargarSinEstorbar, { once: true });
     navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { updateViaCache: 'none' }).then((registro) => {
       document.addEventListener('visibilitychange', () => { if (!document.hidden) registro.update().catch(() => {}); });
     });

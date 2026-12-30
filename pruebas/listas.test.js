@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sobrantes, cambio, alPrecio } from '../comun/listas.js';
+import { sobrantes, cambio, alPrecio, compactar } from '../comun/listas.js';
 
 const carta = (datos) => ({ idioma: 'es', cartaId: 'a-1', tipo: 'normal', primeraEdicion: false, extra: '', estado: 'NM', cantidad: 1, gradeo: null, precio: 2, ...datos });
 
@@ -21,4 +21,18 @@ test('una carta buscada está a tu precio solo si hay precio y máximo', () => {
   assert.equal(alPrecio({ precio: 4, maximo: 5 }), true);
   assert.equal(alPrecio({ precio: null, maximo: 5 }), false);
   assert.equal(alPrecio({ precio: 4, maximo: null }), false);
+});
+
+test('el historial viejo se adelgaza y lo reciente queda entero', () => {
+  const dias = {};
+  for (let t = Date.parse('2024-01-01T12:00:00Z'); t <= Date.parse('2026-06-30T12:00:00Z'); t += 86_400_000) {
+    dias[new Date(t).toISOString().slice(0, 10)] = { trend: 1 };
+  }
+  const poco = compactar(dias, '2026-06-30');
+  const claves = Object.keys(poco);
+  assert.ok(claves.length < 130, `quedan ${claves.length}`);
+  assert.equal(claves.filter((d) => d >= '2026-05-01').length, 61);
+  assert.equal(claves.at(-1), '2026-06-30');
+  assert.ok(claves.includes('2024-01-31'));
+  assert.deepEqual(compactar(poco, '2026-06-30'), poco);
 });

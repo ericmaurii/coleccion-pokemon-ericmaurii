@@ -1,7 +1,7 @@
 // Pantallas «Busco» (cartas que quieres) y «Para vender o cambiar» (las que te sobran).
 import { sobrantes, alPrecio } from './comun/listas.js';
 
-export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, imagenPropia, intentar, mostrar, idiomas, titulo, avisoPrecio }) {
+export function crearListas({ h, api, avisar, euros, fechaCorta, imagenDeCarta, intentar, mostrar, idiomas, titulo, avisoPrecio }) {
   const volver = () => h('p', {}, h('a', { href: '#/' }, '← Volver a mi colección'));
   const detalle = (c) => `${c.coleccion} · ${c.numero} · ${idiomas()[c.idioma]} · ${c.version}`;
 
